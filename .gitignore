@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Cache files
+crime-data-cache.json
+data/*/cache.json
+
+# Environment variables
+.env
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# Firebase credentials
+serviceAccountKey.json
+
+data/
+# City-specific cache files
+data/*/cache.json

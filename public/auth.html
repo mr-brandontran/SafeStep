@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FamilyCircle - Login</title>
+  
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: linear-gradient(135deg, #F2E0C8 0%, #E6D3B7 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .auth-container {
+      background: #F8F4F0;
+      border-radius: 24px;
+      box-shadow: 0 20px 60px rgba(139, 69, 19, 0.2);
+      width: 100%;
+      max-width: 440px;
+      padding: 48px 40px;
+    }
+
+    .logo {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .logo h1 {
+      font-size: 32px;
+      color: #8B4513;
+      margin-bottom: 8px;
+    }
+
+    .app-logo {
+      height: 75px;
+      max-width: 270px;
+      margin: 0 auto 15px auto;
+      display: block;
+      transition: transform 0.2s ease;
+      border-radius: 15px;
+    }
+
+    .app-logo:hover {
+      transform: scale(1.05);
+    }
+
+    .logo p {
+      color: #666;
+      font-size: 15px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      border: 2px solid #e0e0e0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      color: #666;
+      transition: all 0.3s;
+    }
+
+    .tab.active {
+      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      color: white;
+      border-color: transparent;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #333;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 12px;
+      font-size: 15px;
+      transition: border-color 0.3s;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #D2B48C;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      margin-top: 24px;
+      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      color: white;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      color: white;
+      box-shadow: 0 4px 15px rgba(139, 69, 19, 0.3);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(139, 69, 19, 0.4);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .error-message {
+      background: #ffe0e0;
+      color: #d32f2f;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      display: none;
+      font-size: 14px;
+    }
+
+    .success-message {
+      background: #e0f7e0;
+      color: #2e7d32;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      display: none;
+      font-size: 14px;
+    }
+
+    .form-container {
+      display: none;
+    }
+
+    .form-container.active {
+      display: block;
+    }
+
+    .hint {
+      text-align: center;
+      color: #999;
+      font-size: 13px;
+      margin-top: 24px;
+    }
+
+    .forgot-password-link {
+      text-align: right;
+      margin-top: -8px;
+      margin-bottom: 16px;
+    }
+
+    .forgot-password-link a {
+      color: #667eea;
+      text-decoration: none;
+      font-size: 14px;
+      transition: color 0.2s;
+    }
+
+    .forgot-password-link a:hover {
+      color: #764ba2;
+      text-decoration: underline;
+    }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: white;
+      border-radius: 16px;
+      padding: 32px;
+      max-width: 400px;
+      width: 90%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .modal-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .modal-header h2 {
+      font-size: 24px;
+      color: #333;
+      margin-bottom: 8px;
+    }
+
+    .modal-header p {
+      font-size: 14px;
+      color: #666;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: none;
+      border: none;
+      font-size: 24px;
+      cursor: pointer;
+      color: #999;
+      transition: color 0.2s;
+    }
+
+    .modal-close:hover {
+      color: #333;
+    }
+
+    .reset-success {
+      background: #e0f7e9;
+      color: #2d8659;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-container">
+    <div class="logo">
+      <img src="family-circle-logo.png" alt="Family Circle" class="app-logo">
+      <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; font-weight: bold;">For the people you'd do anything to protect.</p>
+    </div>
+
+    <div class="error-message" id="error-message"></div>
+    <div class="success-message" id="success-message"></div>
+
+    <!-- Login Form -->
+    <div id="login-form" class="form-container active">
+      <form onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="login-email" required placeholder="your.email@example.com">
+        </div>
+        
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" required placeholder="••••••••">
+        </div>
+
+        <div class="forgot-password-link">
+          <a href="#" onclick="showForgotPassword(event)">Forgot Password?</a>
+        </div>
+
+        <div class="tabs">
+          <button type="submit" class="tab active">Login</button>
+          <div class="tab" onclick="switchTab('signup')">Sign Up</div>
+        </div>
+
+      </form>
+    </div>
+
+    <!-- Signup Form -->
+    <div id="signup-form" class="form-container">
+      <form onsubmit="handleSignup(event)">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="signup-name" required placeholder="John Doe">
+        </div>
+
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="signup-email" required placeholder="your.email@example.com">
+        </div>
+        
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="signup-password" required placeholder="••••••••" minlength="6">
+          <small style="color: #999; font-size: 12px;">At least 6 characters</small>
+        </div>
+
+        <div class="tabs">
+          <div class="tab" onclick="switchTab('login')">Login</div>
+          <button type="submit" class="tab active">Sign Up</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="hint">
+      🔒 Your location data is private and only shared with your family
+    </div>
+
+    <!-- Bypass Button -->
+    <div style="margin-top: 24px; text-align: center;">
+      <button onclick="bypassAuth()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; opacity: 0.8; transition: opacity 0.2s;">
+        🚀 Skip Login (Demo Mode)
+      </button>
+      <p style="color: #999; font-size: 12px; margin-top: 8px;">Use without authentication for testing</p>
+    </div>
+  </div>
+
+  <!-- Forgot Password Modal -->
+  <div class="modal-overlay" id="forgot-password-modal">
+    <div class="modal-content" style="position: relative;">
+      <button class="modal-close" onclick="closeForgotPassword()">×</button>
+      
+      <div class="modal-header">
+        <h2>🔑 Reset Password</h2>
+        <p>Enter your email to receive a password reset link</p>
+      </div>
+
+      <div class="reset-success" id="reset-success">
+        ✅ Password reset email sent! Check your inbox.
+      </div>
+
+      <form onsubmit="handleForgotPassword(event)">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="reset-email" required placeholder="your.email@example.com">
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="reset-btn">
+          Send Reset Link
+        </button>
+      </form>
+
+      <div style="text-align: center; margin-top: 16px;">
+        <a href="#" onclick="closeForgotPassword(); return false;" style="color: #667eea; text-decoration: none; font-size: 14px;">Back to Login</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+    import { getDatabase, ref, set } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+
+    // Your actual Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyDyGphPTMLX6q1uVXVr7RBYkmU4WRLIi1s",
+      authDomain: "safestep-9756c.firebaseapp.com",
+      databaseURL: "https://safestep-9756c-default-rtdb.firebaseio.com",
+      projectId: "safestep-9756c",
+      storageBucket: "safestep-9756c.firebasestorage.app",
+      messagingSenderId: "1012843646509",
+      appId: "1:1012843646509:web:5e14122c3238ce7492b2a4",
+      measurementId: "G-Q29HR2433P"
+    };
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const database = getDatabase(app);
+
+    // Make functions globally available
+    window.auth = auth;
+    window.database = database;
+    window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
+    window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+    window.updateProfile = updateProfile;
+    window.sendPasswordResetEmail = sendPasswordResetEmail;
+    window.dbRef = ref;
+    window.dbSet = set;
+  </script>
+
+  <script>
+    function switchTab(tab) {
+      // Update tabs
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      event.target.classList.add('active');
+
+      // Update forms
+      document.querySelectorAll('.form-container').forEach(f => f.classList.remove('active'));
+      document.getElementById(`${tab}-form`).classList.add('active');
+
+      // Clear messages
+      hideMessage();
+    }
+
+    function handleLoginFromTab() {
+      // Switch to login tab
+      switchTab('login');
+      
+      // Trigger login if email and password are filled
+      const email = document.getElementById('login-email').value;
+      const password = document.getElementById('login-password').value;
+      
+      if (email && password) {
+        handleLogin(event);
+      }
+    }
+
+    function showError(message) {
+      const errorEl = document.getElementById('error-message');
+      errorEl.textContent = message;
+      errorEl.style.display = 'block';
+      document.getElementById('success-message').style.display = 'none';
+    }
+
+    function showSuccess(message) {
+      const successEl = document.getElementById('success-message');
+      successEl.textContent = message;
+      successEl.style.display = 'block';
+      document.getElementById('error-message').style.display = 'none';
+    }
+
+    function hideMessage() {
+      document.getElementById('error-message').style.display = 'none';
+      document.getElementById('success-message').style.display = 'none';
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+      
+      const email = document.getElementById('login-email').value;
+      const password = document.getElementById('login-password').value;
+
+      hideMessage();
+
+      try {
+        const userCredential = await window.signInWithEmailAndPassword(window.auth, email, password);
+        console.log('✅ Login successful:', userCredential.user);
+        
+        showSuccess('Login successful! Redirecting...');
+        
+        // Redirect to main app
+        setTimeout(() => {
+          window.location.href = '/index.html';
+        }, 1000);
+
+      } catch (error) {
+        console.error('Login error:', error);
+        
+        let errorMessage = 'Login failed. Please try again.';
+        if (error.code === 'auth/user-not-found') {
+          errorMessage = 'No account found with this email.';
+        } else if (error.code === 'auth/wrong-password') {
+          errorMessage = 'Incorrect password.';
+        } else if (error.code === 'auth/invalid-email') {
+          errorMessage = 'Invalid email address.';
+        }
+        
+        showError(errorMessage);
+      }
+    }
+
+    async function handleSignup(event) {
+      event.preventDefault();
+      
+      const name = document.getElementById('signup-name').value;
+      const email = document.getElementById('signup-email').value;
+      const password = document.getElementById('signup-password').value;
+
+      hideMessage();
+
+      try {
+        // Create user account
+        const userCredential = await window.createUserWithEmailAndPassword(window.auth, email, password);
+        const user = userCredential.user;
+        
+        console.log('✅ Account created:', user);
+
+        // Update profile with name
+        await window.updateProfile(user, { displayName: name });
+
+        // Save user info to database
+        await window.dbSet(window.dbRef(window.database, 'users/' + user.uid), {
+          name: name,
+          email: email,
+          createdAt: Date.now(),
+          familyId: null,
+          avatar: user.photoURL || null
+        });
+
+        showSuccess('Account created! Setting up your family...');
+        
+        // Redirect to family setup page
+        setTimeout(() => {
+          window.location.href = '/join-family.html';
+        }, 1000);
+
+      } catch (error) {
+        console.error('Signup error:', error);
+        
+        let errorMessage = 'Signup failed. Please try again.';
+        if (error.code === 'auth/email-already-in-use') {
+          errorMessage = 'An account with this email already exists.';
+        } else if (error.code === 'auth/weak-password') {
+          errorMessage = 'Password should be at least 6 characters.';
+        } else if (error.code === 'auth/invalid-email') {
+          errorMessage = 'Invalid email address.';
+        }
+        
+        showError(errorMessage);
+      }
+    }
+
+    // Location setup now happens in the main app after family setup
+
+    // Forgot password functions
+    function showForgotPassword(event) {
+      event.preventDefault();
+      document.getElementById('forgot-password-modal').classList.add('active');
+      document.getElementById('reset-success').style.display = 'none';
+      document.getElementById('reset-email').value = '';
+    }
+
+    function closeForgotPassword() {
+      document.getElementById('forgot-password-modal').classList.remove('active');
+    }
+
+    async function handleForgotPassword(event) {
+      event.preventDefault();
+      
+      const email = document.getElementById('reset-email').value;
+      const btn = document.getElementById('reset-btn');
+
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+
+      try {
+        await window.sendPasswordResetEmail(window.auth, email);
+        
+        console.log('✅ Password reset email sent to:', email);
+        
+        // Show success message
+        document.getElementById('reset-success').style.display = 'block';
+        document.getElementById('reset-email').value = '';
+        
+        // Close modal after 3 seconds
+        setTimeout(() => {
+          closeForgotPassword();
+        }, 3000);
+
+      } catch (error) {
+        console.error('Password reset error:', error);
+        
+        let errorMessage = 'Failed to send reset email. Please try again.';
+        if (error.code === 'auth/user-not-found') {
+          errorMessage = 'No account found with this email address.';
+        } else if (error.code === 'auth/invalid-email') {
+          errorMessage = 'Invalid email address.';
+        }
+        
+        alert(errorMessage);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Reset Link';
+      }
+    }
+
+    // Bypass authentication for demo/testing
+    function bypassAuth() {
+      console.log('🚀 Bypassing authentication...');
+      // Set bypass flag in sessionStorage
+      sessionStorage.setItem('bypassAuth', 'true');
+      // Redirect to main app
+      window.location.href = '/index.html?bypass=true';
+    }
+
+    // Check if already logged in
+    window.auth.onAuthStateChanged((user) => {
+      if (user) {
+        console.log('✅ Already logged in, redirecting...');
+        window.location.href = '/index.html';
+      }
+    });
+  </script>
+</body>
+</html>
+
