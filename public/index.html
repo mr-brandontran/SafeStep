@@ -1030,6 +1030,12 @@
           <span class="toggle-text">OFF</span>
         </button>
 
+        <!-- Time-Based Heatmap Toggle Button -->
+        <button class="heatmap-toggle" id="time-heatmap-toggle" onclick="toggleTimeBasedHeatmap()" style="background: linear-gradient(135deg, #FF9800 0%, #FFC107 100%); box-shadow: 0 4px 12px rgba(255, 152, 0, 0.3);">
+          <span>⏰ Time-Based Risk</span>
+          <span class="toggle-text" id="time-heatmap-status">OFF</span>
+        </button>
+
         <!-- Pin All Crimes Button -->
         <button class="heatmap-toggle" id="pin-crimes-toggle" onclick="toggleCrimePins()" style="background: linear-gradient(135deg, #6C5CE7 0%, #A29BFE 100%); box-shadow: 0 4px 12px rgba(108, 92, 231, 0.3);">
           <span>📍 Pin All Crimes</span>
@@ -1354,7 +1360,7 @@
         // Debounce: reload data 1 second after user stops moving the map
         clearTimeout(mapCenterChangeTimer);
         mapCenterChangeTimer = setTimeout(() => {
-          if (heatmapEnabled && map) {
+          if ((heatmapEnabled || timeBasedHeatmapEnabled) && map) {
             const center = map.getCenter();
             const currentCity = detectCity(center.lat(), center.lng());
             // Reload if we've moved to a different city
@@ -1362,11 +1368,16 @@
               console.log(`🔄 City changed from ${lastLoadedCity} to ${currentCity}, reloading heatmap data...`);
               loadCrimeDataForHeatmap().then(() => {
                 // Regenerate heatmap with new data
-                if (heatmapLayer) {
-                  heatmapLayer.setMap(null);
-                  heatmapLayer = null;
+                if (heatmapEnabled) {
+                  if (heatmapLayer) {
+                    heatmapLayer.setMap(null);
+                    heatmapLayer = null;
+                  }
+                  createHeatmap();
                 }
-                createHeatmap();
+                if (timeBasedHeatmapEnabled) {
+                  refreshTimeBasedHeatmap();
+                }
               });
             }
           }
@@ -1391,6 +1402,11 @@
     let heatmapLayer = null;
     let lastLoadedCity = null; // Track which city's data is currently loaded
     
+    // Global state for time-based heatmap
+    let timeBasedHeatmapEnabled = false;
+    let timeBasedHeatmapLayer = null;
+    let timeBasedRefreshTimer = null; // Timer for auto-refresh every 30 minutes
+    
     // Global state for crime pins
     let crimePinsEnabled = false;
     let crimeMarkers = []; // Array to store all crime location markers
@@ -1404,6 +1420,10 @@
       // NYC bounds
       if (lat >= 40.48 && lat <= 40.92 && lon >= -74.26 && lon <= -73.70) {
         return 'nyc';
+      }
+      // LA bounds
+      if (lat >= 33.70 && lat <= 34.34 && lon >= -118.68 && lon <= -118.14) {
+        return 'la';
       }
       return null;
     }
@@ -1443,6 +1463,11 @@
 
     // Toggle heatmap visibility
     async function toggleHeatmap() {
+      // If time-based heatmap is enabled, disable it first
+      if (timeBasedHeatmapEnabled) {
+        toggleTimeBasedHeatmap();
+      }
+      
       heatmapEnabled = !heatmapEnabled;
       const toggleBtn = document.getElementById('heatmap-toggle');
       const toggleText = toggleBtn.querySelector('.toggle-text');
@@ -1459,7 +1484,7 @@
           await loadCrimeDataForHeatmap();
           toggleBtn.disabled = false;
         }
-        createHeatmap();
+        createHeatmap(allCrimeData);
         toggleBtn.classList.add('active');
         toggleText.textContent = 'ON';
       } else {
@@ -1469,6 +1494,170 @@
         }
         toggleBtn.classList.remove('active');
         toggleText.textContent = 'OFF';
+      }
+    }
+
+    // Filter crime data by time of day (current time ±30 minutes)
+    function filterCrimesByTime(crimeData) {
+      if (!crimeData || crimeData.length === 0) return [];
+      
+      const now = new Date();
+      // Use local hours/minutes for comparison (time_occ is in local timezone for each city)
+      // LA times are in Pacific, SF times are in Pacific, so we compare in local time
+      const currentHour = now.getHours();
+      const currentMinute = now.getMinutes();
+      const currentTimeMinutes = currentHour * 60 + currentMinute;
+      
+      // Window: ±30 minutes (1 hour total)
+      const windowStart = currentTimeMinutes - 30;
+      const windowEnd = currentTimeMinutes + 30;
+      
+      console.log(`⏰ Filtering by time: Current local time is ${String(currentHour).padStart(2, '0')}:${String(currentMinute).padStart(2, '0')} (${currentTimeMinutes} minutes), window: ${windowStart}-${windowEnd}`);
+      
+      return crimeData.filter(incident => {
+        if (!incident.incident_datetime) return false;
+        
+        // For LA, use raw time_occ field directly (in HHMM format, Pacific time)
+        // For other cities, extract from incident_datetime
+        let incidentHour, incidentMinute;
+        
+        if (incident.city === 'la' && incident.raw && incident.raw.time_occ) {
+          // LA: Parse time_occ (HHMM format, e.g., "0845" or "845")
+          const timeOcc = String(incident.raw.time_occ).trim().padStart(4, '0');
+          if (timeOcc.length === 4) {
+            incidentHour = parseInt(timeOcc.substring(0, 2), 10);
+            incidentMinute = parseInt(timeOcc.substring(2, 4), 10);
+          } else {
+            // Fallback to datetime if time_occ is invalid
+            const incidentDate = new Date(incident.incident_datetime);
+            incidentHour = incidentDate.getHours();
+            incidentMinute = incidentDate.getMinutes();
+          }
+        } else {
+          // SF/NYC: Extract from incident_datetime (stored in local time)
+          const incidentDate = new Date(incident.incident_datetime);
+          incidentHour = incidentDate.getHours();
+          incidentMinute = incidentDate.getMinutes();
+        }
+        
+        // Validate extracted time
+        if (isNaN(incidentHour) || isNaN(incidentMinute)) return false;
+        
+        const incidentTimeMinutes = incidentHour * 60 + incidentMinute;
+        
+        // Handle wrap-around (e.g., if current time is 23:45, include 00:00-00:15)
+        let inWindow = false;
+        if (windowStart < 0) {
+          // Window crosses midnight going backwards
+          inWindow = incidentTimeMinutes >= (windowStart + 1440) || incidentTimeMinutes <= windowEnd;
+        } else if (windowEnd >= 1440) {
+          // Window crosses midnight going forwards
+          inWindow = incidentTimeMinutes >= windowStart || incidentTimeMinutes <= (windowEnd - 1440);
+        } else {
+          // Normal case: window doesn't cross midnight
+          inWindow = incidentTimeMinutes >= windowStart && incidentTimeMinutes <= windowEnd;
+        }
+        
+        return inWindow;
+      });
+    }
+
+    // Toggle time-based heatmap
+    async function toggleTimeBasedHeatmap() {
+      // If regular heatmap is enabled, disable it first
+      if (heatmapEnabled) {
+        toggleHeatmap();
+      }
+      
+      timeBasedHeatmapEnabled = !timeBasedHeatmapEnabled;
+      const toggleBtn = document.getElementById('time-heatmap-toggle');
+      const statusText = document.getElementById('time-heatmap-status');
+      
+      if (timeBasedHeatmapEnabled) {
+        // Check if we need to reload data
+        const center = map.getCenter();
+        const currentCity = detectCity(center.lat(), center.lng());
+        const needsReload = !allCrimeData || allCrimeData.length === 0 || lastLoadedCity !== currentCity;
+        
+        if (needsReload) {
+          toggleBtn.disabled = true;
+          statusText.textContent = 'Loading...';
+          await loadCrimeDataForHeatmap();
+          toggleBtn.disabled = false;
+        }
+        
+        // Filter data by current time and create heatmap
+        refreshTimeBasedHeatmap();
+        
+        // Set up auto-refresh every 30 minutes
+        if (timeBasedRefreshTimer) {
+          clearInterval(timeBasedRefreshTimer);
+        }
+        timeBasedRefreshTimer = setInterval(() => {
+          if (timeBasedHeatmapEnabled) {
+            console.log('⏰ Auto-refreshing time-based heatmap (30 min interval)...');
+            refreshTimeBasedHeatmap();
+          }
+        }, 30 * 60 * 1000); // 30 minutes
+        
+        toggleBtn.classList.add('active');
+        statusText.textContent = 'ON';
+      } else {
+        if (timeBasedHeatmapLayer) {
+          timeBasedHeatmapLayer.setMap(null);
+          timeBasedHeatmapLayer = null;
+        }
+        if (timeBasedRefreshTimer) {
+          clearInterval(timeBasedRefreshTimer);
+          timeBasedRefreshTimer = null;
+        }
+        toggleBtn.classList.remove('active');
+        statusText.textContent = 'OFF';
+      }
+    }
+
+    // Refresh time-based heatmap with current time filter
+    function refreshTimeBasedHeatmap() {
+      if (!allCrimeData || allCrimeData.length === 0) {
+        console.error('No crime data available for time-based heatmap');
+        return;
+      }
+      
+      // Filter crimes by current time
+      const timeFilteredData = filterCrimesByTime(allCrimeData);
+      console.log(`⏰ Filtered ${timeFilteredData.length} crimes from ${allCrimeData.length} total (current time ±30 min)`);
+      
+      if (timeFilteredData.length === 0) {
+        console.warn('⚠️ No crimes found for current time window. Try regular heatmap instead.');
+        alert('No crime data available for the current time window (±30 minutes).\nTry the regular heatmap to see all crime data.');
+        if (timeBasedHeatmapLayer) {
+          timeBasedHeatmapLayer.setMap(null);
+          timeBasedHeatmapLayer = null;
+        }
+        return;
+      }
+      
+      // Create heatmap with filtered data
+      createTimeBasedHeatmap(timeFilteredData);
+    }
+
+    // Create time-based heatmap from filtered crime data
+    function createTimeBasedHeatmap(timeFilteredData) {
+      if (timeBasedHeatmapLayer) {
+        timeBasedHeatmapLayer.setMap(null);
+      }
+
+      if (!map) {
+        console.error('Map not initialized');
+        return;
+      }
+
+      try {
+        // Use the same heatmap creation logic but with time-filtered data
+        createHeatmap(timeFilteredData, true); // Pass true to indicate time-based
+      } catch (error) {
+        console.error('❌ Error creating time-based heatmap:', error);
+        alert('Error creating time-based heatmap. Check console for details.');
       }
     }
 
@@ -1485,12 +1674,21 @@
       return GEOGRAPHIC_RADIUS_METERS / metersPerPixel;
     }
 
-    function createHeatmap() {
-      if (heatmapLayer) {
-        heatmapLayer.setMap(null);
+    function createHeatmap(dataToUse = null, isTimeBased = false) {
+      // Use provided data or fall back to allCrimeData
+      const dataSource = dataToUse || allCrimeData;
+      const targetLayer = isTimeBased ? timeBasedHeatmapLayer : heatmapLayer;
+      const layerVar = isTimeBased ? 'timeBasedHeatmapLayer' : 'heatmapLayer';
+      
+      if (targetLayer) {
+        if (isTimeBased) {
+          timeBasedHeatmapLayer.setMap(null);
+        } else {
+          heatmapLayer.setMap(null);
+        }
       }
 
-      if (!allCrimeData || allCrimeData.length === 0) {
+      if (!dataSource || dataSource.length === 0) {
         console.error('No crime data available for heatmap');
         return;
       }
@@ -1506,7 +1704,7 @@
         
         // First, collect all valid incident coordinates
         const incidents = [];
-        allCrimeData.forEach(incident => {
+        dataSource.forEach(incident => {
           if (!incident.latitude || !incident.longitude) return;
           const lat = parseFloat(incident.latitude);
           const lon = parseFloat(incident.longitude);
@@ -1574,8 +1772,8 @@
         const currentZoom = map.getZoom();
         const pixelRadius = getPixelRadiusForGeographic(currentZoom);
         
-        // Create Google Maps heatmap layer with geographic-based radius
-        heatmapLayer = new google.maps.visualization.HeatmapLayer({
+        // Create Google Maps heatmap layer with geographic-based radius (time-based or regular)
+        const newHeatmapLayer = new google.maps.visualization.HeatmapLayer({
           data: heatPoints,
           map: map,
           radius: pixelRadius, // Pixel radius calculated to maintain fixed geographic size
@@ -1599,13 +1797,24 @@
           ]
         });
         
+        // Assign to appropriate layer variable
+        if (isTimeBased) {
+          timeBasedHeatmapLayer = newHeatmapLayer;
+        } else {
+          heatmapLayer = newHeatmapLayer;
+        }
+        
         // Update radius when zoom changes to maintain consistent geographic coverage
         // Remove existing listener if any to prevent duplicates
-        if (map._heatmapZoomListener) {
-          google.maps.event.removeListener(map._heatmapZoomListener);
+        const listenerKey = isTimeBased ? '_timeBasedHeatmapZoomListener' : '_heatmapZoomListener';
+        if (map[listenerKey]) {
+          google.maps.event.removeListener(map[listenerKey]);
         }
-        map._heatmapZoomListener = google.maps.event.addListener(map, 'zoom_changed', () => {
-          if (heatmapLayer && heatmapEnabled) {
+        map[listenerKey] = google.maps.event.addListener(map, 'zoom_changed', () => {
+          const activeLayer = isTimeBased ? timeBasedHeatmapLayer : heatmapLayer;
+          const isEnabled = isTimeBased ? timeBasedHeatmapEnabled : heatmapEnabled;
+          
+          if (activeLayer && isEnabled) {
             try {
               const newZoom = map.getZoom();
               // Ensure zoom level is valid
@@ -1619,14 +1828,15 @@
                 console.warn('Invalid pixel radius calculated:', newPixelRadius);
                 return;
               }
-              heatmapLayer.set('radius', newPixelRadius);
+              activeLayer.set('radius', newPixelRadius);
             } catch (error) {
               console.error('Error updating heatmap radius on zoom:', error);
             }
           }
         });
 
-        console.log(`🔥 Heatmap created successfully! (${GEOGRAPHIC_RADIUS_METERS}m geographic radius, ${Math.round(pixelRadius)}px at zoom ${currentZoom})`);
+        const heatmapType = isTimeBased ? 'Time-based heatmap' : 'Heatmap';
+        console.log(`🔥 ${heatmapType} created successfully! (${GEOGRAPHIC_RADIUS_METERS}m geographic radius, ${Math.round(pixelRadius)}px at zoom ${currentZoom})`);
       } catch (error) {
         console.error('❌ Error creating heatmap:', error);
         alert('Error creating heatmap. Check console for details.');
@@ -2033,7 +2243,10 @@
       isAddingLocation = false;
       document.getElementById('search-box').style.display = 'none';
       document.getElementById('map-click-hint').style.display = 'none';
-      document.getElementById('location-search').value = '';
+      
+      const input = document.getElementById('location-search');
+      input.value = '';
+      input.disabled = false; // Re-enable input for next search
       
       const btn = document.getElementById('add-location-btn');
       btn.textContent = '📍 Check New Location';
@@ -2273,20 +2486,24 @@
 
     // Search location by address
     function searchLocation() {
-      const query = document.getElementById('location-search').value.trim();
+      const input = document.getElementById('location-search');
+      const query = input.value.trim();
+      
       if (!query) {
         alert('Please enter an address');
         return;
       }
       
-      const input = document.getElementById('location-search');
       const originalValue = input.value;
       input.disabled = true;
       input.value = 'Searching...';
       
-      // Use Google Geocoding API
+      // Use Google Geocoding API - use address as-is (no city restriction)
       const geocoder = new google.maps.Geocoder();
-      geocoder.geocode({ address: query + ', San Francisco, CA' }, (results, status) => {
+      geocoder.geocode({ address: query }, (results, status) => {
+        // Always re-enable input (even if search succeeds, user might want to add another)
+        input.disabled = false;
+        
         if (status === 'OK' && results && results.length > 0) {
           const result = results[0];
           const location = result.geometry.location;
@@ -2298,10 +2515,12 @@
           
           map.setCenter(location);
           map.setZoom(14);
-          cancelAdd();
+          
+          // Clear input but keep search box visible for next location
+          input.value = '';
+          // Don't call cancelAdd() - let user add more locations if they want
         } else {
           alert('Location not found. Try clicking on the map instead.');
-          input.disabled = false;
           input.value = originalValue;
         }
       });

@@ -64,6 +64,18 @@ const CITY_CONFIGS = {
       lonField: 'longitude',
       categoryField: 'ofns_desc'
     }
+  },
+  'la': {
+    name: 'Los Angeles',
+    bounds: { north: 34.34, south: 33.70, east: -118.14, west: -118.68 },
+    center: { lat: 34.0522, lng: -118.2437 },
+    api: {
+      url: 'https://data.lacity.org/resource/2nrs-mtv8.json',
+      dateField: 'date_occ',
+      latField: 'lat',
+      lonField: 'lon',
+      categoryField: 'crm_cd_desc'
+    }
   }
 };
 
@@ -79,16 +91,28 @@ function normalizeCrimeData(rawData, cityKey) {
   if (!config) return [];
   
   return rawData.map(incident => {
-    const lat = parseFloat(incident[config.api.latField]);
-    const lon = parseFloat(incident[config.api.lonField]);
+    // Handle field name variations (LA API might return different case/format)
+    let lat = parseFloat(incident[config.api.latField]);
+    let lon = parseFloat(incident[config.api.lonField]);
+    
+    // Try alternative field names for LA
+    if (cityKey === 'la' && (isNaN(lat) || isNaN(lon))) {
+      lat = parseFloat(incident['LAT']) || parseFloat(incident['latitude']) || lat;
+      lon = parseFloat(incident['LON']) || parseFloat(incident['longitude']) || lon;
+    }
     
     // Skip if no valid coordinates
-    if (!lat || !lon || isNaN(lat) || isNaN(lon)) {
+    if (!lat || !lon || isNaN(lat) || isNaN(lon) || lat === 0 || lon === 0) {
       return null;
     }
     
-    // Normalize date
+    // Normalize date - try multiple field name variations
     let dateStr = incident[config.api.dateField];
+    if ((!dateStr || String(dateStr).trim() === '' || dateStr === null || dateStr === undefined) && cityKey === 'la') {
+      // Try alternative field names for LA date
+      dateStr = incident['DATE OCC'] || incident['date occ'] || incident['date_occurred'] || dateStr;
+    }
+    
     if (!dateStr || String(dateStr).trim() === '' || dateStr === null || dateStr === undefined) {
       return null;
     }
@@ -101,13 +125,41 @@ function normalizeCrimeData(rawData, cityKey) {
       incidentDate = new Date(String(dateStr) + 'T00:00:00');
     }
     
+    // For LA, combine date_occ with time_occ for accurate time
+    if (cityKey === 'la' && incident['time_occ']) {
+      const timeOcc = String(incident['time_occ']).trim().padStart(4, '0'); // Pad to 4 digits (e.g., "845" -> "0845")
+      if (timeOcc.length === 4) {
+        // time_occ is in HHMM format (e.g., "0845" = 8:45 AM, "1845" = 6:45 PM)
+        const hours = parseInt(timeOcc.substring(0, 2), 10);
+        const minutes = parseInt(timeOcc.substring(2, 4), 10);
+        
+        // Validate hours (0-23) and minutes (0-59)
+        if (!isNaN(hours) && !isNaN(minutes) && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+          // Create new date with the time from time_occ
+          // time_occ is in Pacific time, so create date in Pacific timezone
+          const dateStrOnly = String(dateStr).split('T')[0]; // Get just the date part
+          const timeString = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+          // Create date string in Pacific timezone format (America/Los_Angeles)
+          // We'll use ISO format without timezone and let JavaScript handle it, but we need to account for Pacific time
+          // For LA, time_occ is in Pacific time, so we store it as if it's Pacific
+          // When this gets serialized to ISO, it will be in UTC, but we'll use local time filtering on frontend
+          incidentDate = new Date(`${dateStrOnly}T${timeString}`);
+        }
+      }
+    }
+    
     // Skip invalid dates
     if (isNaN(incidentDate.getTime())) {
       return null;
     }
     
-    // Normalize category
-    const category = incident[config.api.categoryField] || 'Other';
+    // Normalize category - try multiple field name variations
+    let category = incident[config.api.categoryField];
+    if ((!category || category === null || category === undefined) && cityKey === 'la') {
+      // Try alternative field names for LA category
+      category = incident['Crm Cd Desc'] || incident['crm_cd_desc'] || incident['CRIME DESCRIPTION'] || category;
+    }
+    category = category || 'Other';
     
     return {
       latitude: lat,
@@ -144,6 +196,10 @@ function fetchCityCrimeData(cityKey) {
       url = `${config.api.url}?$where=${config.api.dateField}>='${dateString}'&$limit=50000`;
     } else if (cityKey === 'nyc') {
       url = `${config.api.url}?$where=${config.api.dateField}>='${dateString}'&$limit=50000`;
+    } else if (cityKey === 'la') {
+      // LA API uses Socrata SoQL - just get the most recent records (no date filter)
+      // The API may have delayed data, so we'll get whatever is most recent and sort/filter on backend
+      url = `${config.api.url}?$order=date_occ DESC&$limit=10000`;
     } else {
       url = config.api.url;
     }
@@ -175,7 +231,32 @@ function fetchCityCrimeData(cityKey) {
           
           console.log(`📥 ${config.name}: Received ${rawData.length} raw incidents from API`);
           
-          const normalizedData = normalizeCrimeData(rawData, cityKey);
+          let normalizedData = normalizeCrimeData(rawData, cityKey);
+          
+          // For LA, use the most recent data available (API may be delayed)
+          // Sort by date and take the most recent incidents (up to 5000 for heatmap)
+          if (cityKey === 'la') {
+            // Sort by date (most recent first)
+            normalizedData.sort((a, b) => {
+              const dateA = new Date(a.incident_datetime);
+              const dateB = new Date(b.incident_datetime);
+              return dateB - dateA;
+            });
+            
+            // Take the most recent 5000 incidents for heatmap
+            // (The API query already orders by date_occ DESC and limits to 10000)
+            normalizedData = normalizedData.slice(0, 5000);
+            
+            console.log(`🔍 ${config.name}: Using ${normalizedData.length} most recent incidents (API data may be delayed)`);
+            
+            if (normalizedData.length > 0) {
+              const mostRecent = new Date(normalizedData[0].incident_datetime);
+              const oldest = new Date(normalizedData[normalizedData.length - 1].incident_datetime);
+              const daysDiff = Math.round((mostRecent - oldest) / (1000 * 60 * 60 * 24));
+              console.log(`📅 ${config.name}: Date range ${mostRecent.toISOString().split('T')[0]} to ${oldest.toISOString().split('T')[0]} (${daysDiff} days)`);
+            }
+          }
+          
           console.log(`✅ ${config.name}: Loaded ${normalizedData.length} normalized incidents (from ${rawData.length} records before normalization)`);
           
           if (normalizedData.length === 0 && rawData.length > 0) {
@@ -294,7 +375,7 @@ app.get('/api/crime-data', async (req, res) => {
     const { city, lat, lon } = req.query;
     
     // Determine which cities to load based on location or city parameter
-    let citiesToLoad = ['sf', 'nyc'];
+    let citiesToLoad = ['sf', 'nyc', 'la'];
     
     if (city) {
       // Specific city requested
@@ -314,7 +395,7 @@ app.get('/api/crime-data', async (req, res) => {
       
       // If no city matched, load all (or default to SF)
       if (citiesToLoad.length === 0) {
-        citiesToLoad = ['sf', 'nyc'];
+        citiesToLoad = ['sf', 'nyc', 'la'];
       }
     }
     
@@ -728,9 +809,9 @@ app.listen(PORT, async () => {
   
   // Load crime data on startup (all cities)
   try {
-    await loadCrimeData(['sf', 'nyc']);
+    await loadCrimeData(['sf', 'nyc', 'la']);
     const totalIncidents = Object.values(crimeDataCache).reduce((sum, arr) => sum + arr.length, 0);
-    console.log(`✅ Server ready! ${totalIncidents} crime incidents loaded from 2 cities.\n`);
+    console.log(`✅ Server ready! ${totalIncidents} crime incidents loaded from 3 cities.\n`);
   } catch (error) {
     console.error('⚠️ Warning: Could not load crime data on startup:', error.message);
     console.log('   Crime data will be loaded on first request.\n');
