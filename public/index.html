@@ -1369,11 +1369,13 @@
               loadCrimeDataForHeatmap().then(() => {
                 // Regenerate heatmap with new data
                 if (heatmapEnabled) {
+                  console.log(`🔥 Regenerating heatmap for ${currentCity} with ${allCrimeData ? allCrimeData.length : 0} incidents`);
                   if (heatmapLayer) {
                     heatmapLayer.setMap(null);
                     heatmapLayer = null;
                   }
-                  createHeatmap();
+                  // Explicitly pass allCrimeData to ensure it uses the new data
+                  createHeatmap(allCrimeData || []);
                 }
                 if (timeBasedHeatmapEnabled) {
                   refreshTimeBasedHeatmap();
@@ -1443,7 +1445,9 @@
         
         console.log(`🔥 Loading crime data for heatmap (past 2 weeks) at (${lat}, ${lon}) - City: ${currentCity || 'unknown'}...`);
         
-        const response = await fetch(`/api/crime-data?lat=${lat}&lon=${lon}`);
+        // Use city parameter to get specific city data
+        const cityParam = currentCity ? `&city=${currentCity}` : '';
+        const response = await fetch(`/api/crime-data?lat=${lat}&lon=${lon}${cityParam}`);
         if (!response.ok) {
           throw new Error(`API error: ${response.status} ${response.statusText}`);
         }
@@ -1517,8 +1521,8 @@
       return crimeData.filter(incident => {
         if (!incident.incident_datetime) return false;
         
-        // For LA, use raw time_occ field directly (in HHMM format, Pacific time)
-        // For other cities, extract from incident_datetime
+        // For LA and NYC, use raw time fields directly for accurate time-based filtering
+        // For SF, extract from incident_datetime
         let incidentHour, incidentMinute;
         
         if (incident.city === 'la' && incident.raw && incident.raw.time_occ) {
@@ -1533,8 +1537,28 @@
             incidentHour = incidentDate.getHours();
             incidentMinute = incidentDate.getMinutes();
           }
+        } else if (incident.city === 'nyc' && incident.raw && incident.raw.cmplnt_fr_tm) {
+          // NYC: Parse cmplnt_fr_tm (HH:MM:SS format, e.g., "00:30:00", "14:45:00")
+          const timeStr = String(incident.raw.cmplnt_fr_tm).trim();
+          if (timeStr && timeStr !== '(null)' && timeStr.includes(':')) {
+            const timeParts = timeStr.split(':');
+            if (timeParts.length >= 2) {
+              incidentHour = parseInt(timeParts[0], 10);
+              incidentMinute = parseInt(timeParts[1], 10);
+            } else {
+              // Fallback to datetime if time is invalid
+              const incidentDate = new Date(incident.incident_datetime);
+              incidentHour = incidentDate.getHours();
+              incidentMinute = incidentDate.getMinutes();
+            }
+          } else {
+            // Fallback to datetime if time field is missing
+            const incidentDate = new Date(incident.incident_datetime);
+            incidentHour = incidentDate.getHours();
+            incidentMinute = incidentDate.getMinutes();
+          }
         } else {
-          // SF/NYC: Extract from incident_datetime (stored in local time)
+          // SF: Extract from incident_datetime (stored in local time)
           const incidentDate = new Date(incident.incident_datetime);
           incidentHour = incidentDate.getHours();
           incidentMinute = incidentDate.getMinutes();
@@ -1712,7 +1736,9 @@
           incidents.push({ lat, lon });
         });
         
-        console.log(`📍 Calculating density for ${incidents.length} incidents using grid cells...`);
+        // Log the city of incidents if available
+        const citiesInData = [...new Set(dataSource.map(d => d.city || 'unknown'))];
+        console.log(`📍 Calculating density for ${incidents.length} incidents using grid cells... (Cities: ${citiesInData.join(', ')})`);
         
         // Count incidents per grid cell
         const gridCounts = new Map();
@@ -1729,6 +1755,24 @@
         const heatPoints = [];
         let redDensity = 0, orangeRedDensity = 0, yellowDensity = 0, greenishYellowDensity = 0, greenDensity = 0;
         
+        // Calculate adaptive thresholds based on actual data distribution
+        const counts = Array.from(gridCounts.values());
+        const maxCount = Math.max(...counts, 1);
+        const sortedCounts = [...counts].sort((a, b) => b - a);
+        const percentile95 = sortedCounts[Math.floor(sortedCounts.length * 0.05)] || maxCount;
+        const percentile75 = sortedCounts[Math.floor(sortedCounts.length * 0.25)] || maxCount * 0.5;
+        const percentile50 = sortedCounts[Math.floor(sortedCounts.length * 0.50)] || maxCount * 0.3;
+        const percentile25 = sortedCounts[Math.floor(sortedCounts.length * 0.75)] || maxCount * 0.15;
+        
+        // Use adaptive thresholds: top 5% = red, top 25% = orange-red, top 50% = yellow, etc.
+        // But ensure minimum thresholds for cities with lower density
+        const redThreshold = Math.max(percentile95, 30);      // Top 5% or minimum 30
+        const orangeRedThreshold = Math.max(percentile75, 20); // Top 25% or minimum 20
+        const yellowThreshold = Math.max(percentile50, 12);    // Top 50% or minimum 12
+        const yellowGreenThreshold = Math.max(percentile25, 6); // Top 75% or minimum 6
+        
+        console.log(`📊 Adaptive thresholds: Red>=${redThreshold}, Orange-red>=${orangeRedThreshold}, Yellow>=${yellowThreshold}, Yellow-green>=${yellowGreenThreshold}, Max=${maxCount}`);
+        
         gridCounts.forEach((count, gridKey) => {
           const [gridLat, gridLon] = gridKey.split(',').map(Number);
           
@@ -1736,25 +1780,25 @@
           const centerLat = (gridLat * GRID_SIZE) + (GRID_SIZE / 2);
           const centerLon = (gridLon * GRID_SIZE) + (GRID_SIZE / 2);
           
-          // Determine intensity based on incident count in this cell
+          // Determine intensity based on incident count in this cell using adaptive thresholds
           let intensity = 0;
-          if (count >= 100) {
-            intensity = 1.0; // Red - very high crime density (100+ incidents in cell)
+          if (count >= redThreshold) {
+            intensity = 1.0; // Red - very high crime density
             redDensity++;
-          } else if (count >= 50) {
-            intensity = 0.75; // Orange-red (50-99 incidents in cell)
+          } else if (count >= orangeRedThreshold) {
+            intensity = 0.75; // Orange-red
             orangeRedDensity++;
-          } else if (count >= 40) {
-            intensity = 0.5; // Yellow (40-49 incidents in cell)
+          } else if (count >= yellowThreshold) {
+            intensity = 0.5; // Yellow
             yellowDensity++;
-          } else if (count >= 20) {
-            intensity = 0.3; // Yellow-green (20-39 incidents in cell)
+          } else if (count >= yellowGreenThreshold) {
+            intensity = 0.3; // Yellow-green
             greenishYellowDensity++;
-          } else if (count >= 10) {
-            intensity = 0.2; // Light green (10-19 incidents in cell)
+          } else if (count >= 3) {
+            intensity = 0.2; // Light green
             greenDensity++;
           } else {
-            intensity = 0.15; // Green (under 10 incidents in cell)
+            intensity = 0.15; // Green (very low density)
             greenDensity++;
           }
           
@@ -1764,9 +1808,9 @@
           });
         });
 
-        console.log(`✅ Created ${heatPoints.length} heatmap points with density-based weights [v4]`);
-        console.log(`   Red (100+): ${redDensity}, Orange-red (50-99): ${orangeRedDensity}, Yellow (40-49): ${yellowDensity}, Yellow-green (20-39): ${greenishYellowDensity}, Green (<20): ${greenDensity}`);
-        console.log(`🔥 HEATMAP THRESHOLDS: Red=100+, Orange-red=50+, Yellow=40+, Yellow-green=20+, Green=<20`);
+        console.log(`✅ Created ${heatPoints.length} heatmap points with adaptive density-based weights`);
+        console.log(`   Red (${redThreshold}+): ${redDensity}, Orange-red (${orangeRedThreshold}+): ${orangeRedDensity}, Yellow (${yellowThreshold}+): ${yellowDensity}, Yellow-green (${yellowGreenThreshold}+): ${greenishYellowDensity}, Green (<${yellowGreenThreshold}): ${greenDensity}`);
+        console.log(`🔥 HEATMAP THRESHOLDS (adaptive): Red>=${redThreshold}, Orange-red>=${orangeRedThreshold}, Yellow>=${yellowThreshold}, Yellow-green>=${yellowGreenThreshold}`);
 
         // Calculate initial pixel radius for fixed geographic radius
         const currentZoom = map.getZoom();
@@ -2362,11 +2406,14 @@
         content: `<b>${location.name}</b><br>Risk: ${risk.score} - ${riskLevel.level} ${riskLevel.emoji}`
       });
       
-      marker.addListener('click', () => {
-        infoWindow.open(map, marker);
-      });
-      
-      locationCircles.push({ id: newLocation.id, circle, marker, infoWindow });
+        marker.addListener('click', () => {
+          infoWindow.open(map, marker);
+          // Center map on marker when clicked
+          map.setCenter({ lat: location.lat, lng: location.lon });
+          map.setZoom(14);
+        });
+        
+        locationCircles.push({ id: newLocation.id, circle, marker, infoWindow });
       
       // Update UI
       renderLocations();
@@ -2407,16 +2454,16 @@
       emptyState.style.display = 'none';
       
       container.innerHTML = checkedLocations.map(loc => `
-        <div class="location-card">
+        <div class="location-card" onclick="centerMapOnLocation(${loc.id})" style="cursor: pointer;">
           <div class="location-card-header">
             <div class="location-name">
-              📍 <span class="location-name-text" onclick="editLocationName(${loc.id})" id="loc-name-${loc.id}">${loc.name}</span>
+              📍 <span class="location-name-text" onclick="event.stopPropagation(); editLocationName(${loc.id})" id="loc-name-${loc.id}">${loc.name}</span>
             </div>
-            <button class="remove-btn" onclick="removeLocation(${loc.id})">Remove</button>
+            <button class="remove-btn" onclick="event.stopPropagation(); removeLocation(${loc.id})">Remove</button>
           </div>
           <div class="location-risk" style="position: relative;">
             Danger Level: ${loc.riskLevel.level} ${loc.riskLevel.emoji}
-            <button class="explain-btn" onclick="toggleDangerExplanation('${loc.id}', '${loc.name}', '${loc.riskLevel.level}', ${loc.lat}, ${loc.lon})" style="background: none; border: none; color: #666; cursor: pointer; margin-left: 5px; font-size: 12px;">ℹ️</button>
+            <button class="explain-btn" onclick="event.stopPropagation(); toggleDangerExplanation('${loc.id}', '${loc.name}', '${loc.riskLevel.level}', ${loc.lat}, ${loc.lon})" style="background: none; border: none; color: #666; cursor: pointer; margin-left: 5px; font-size: 12px;">ℹ️</button>
             <div class="danger-explanation" id="explanation-${loc.id}">
               <div class="loading">Loading explanation...</div>
             </div>
@@ -2482,6 +2529,38 @@
     // Update location count
     function updateLocationCount() {
       document.getElementById('locations-count').textContent = `(${checkedLocations.length})`;
+    }
+
+    // Center map on a checked location
+    function centerMapOnLocation(id) {
+      const location = checkedLocations.find(loc => loc.id === id);
+      if (!location || !map) return;
+      
+      map.setCenter({ lat: location.lat, lng: location.lon });
+      map.setZoom(14);
+      
+      // Also open the info window if marker exists
+      const mapItem = locationCircles.find(item => item.id === id);
+      if (mapItem && mapItem.marker && mapItem.infoWindow) {
+        mapItem.infoWindow.open(map, mapItem.marker);
+      }
+    }
+
+    // Center map on a family member
+    function centerMapOnFamilyMember(userId) {
+      if (!map || !userMarkers[userId]) return;
+      
+      const marker = userMarkers[userId].marker;
+      if (!marker) return;
+      
+      const position = marker.getPosition();
+      map.setCenter(position);
+      map.setZoom(14);
+      
+      // Also open the info window if it exists
+      if (userMarkers[userId].infoWindow) {
+        userMarkers[userId].infoWindow.open(map, marker);
+      }
     }
 
     // Search location by address
@@ -2952,6 +3031,9 @@
 
         marker.addListener('click', () => {
           infoWindow.open(map, marker);
+          // Center map on marker when clicked
+          map.setCenter({ lat: location.lat, lng: location.lon });
+          map.setZoom(14);
         });
 
         userMarkers[userId].marker = marker;
@@ -3016,11 +3098,17 @@
           <div class="risk-level" id="risk-level-${userId}">
             Danger Level: ${location.riskLevel || 'Calculating...'}
             ${location.riskLevel && ['EXTREME', 'VERY HIGH', 'HIGH', 'MODERATE'].some(level => location.riskLevel.includes(level)) ? 
-              `<button class="danger-info-btn" onclick="toggleDangerInfo('${userId}', '${displayLocation}', '${location.riskLevel}', ${location.lat}, ${location.lon})" title="Show explanation">ℹ️</button>` 
+              `<button class="danger-info-btn" onclick="event.stopPropagation(); toggleDangerInfo('${userId}', '${displayLocation}', '${location.riskLevel}', ${location.lat}, ${location.lon})" title="Show explanation">ℹ️</button>` 
               : ''}
           </div>
         </div>
       `;
+      
+      // Add click handler to center map on this family member
+      card.style.cursor = 'pointer';
+      card.onclick = function() {
+        centerMapOnFamilyMember(userId);
+      };
 
       // Update family count
       const userCards = container.querySelectorAll('.member-card');

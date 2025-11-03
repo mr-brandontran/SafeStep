@@ -58,7 +58,7 @@ const CITY_CONFIGS = {
     bounds: { north: 40.92, south: 40.48, east: -73.70, west: -74.26 },
     center: { lat: 40.7128, lng: -73.9352 },
     api: {
-      url: 'https://data.cityofnewyork.us/resource/5uac-w243.json', // NYPD Complaint Data
+      url: 'https://data.cityofnewyork.us/resource/qgea-i56i.json', // NYPD Complaint Data Historic (more recent data)
       dateField: 'cmplnt_fr_dt',
       latField: 'latitude',
       lonField: 'longitude',
@@ -102,8 +102,17 @@ function normalizeCrimeData(rawData, cityKey) {
     }
     
     // Skip if no valid coordinates
-    if (!lat || !lon || isNaN(lat) || isNaN(lon) || lat === 0 || lon === 0) {
-      return null;
+    // For NYC, latitude/longitude might be strings, so we need to be more flexible
+    if (isNaN(lat) || isNaN(lon) || lat === 0 || lon === 0) {
+      // Try alternative field names for NYC
+      if (cityKey === 'nyc') {
+        lat = parseFloat(incident['lat']) || parseFloat(incident['LAT']) || lat;
+        lon = parseFloat(incident['lon']) || parseFloat(incident['LON']) || lon;
+      }
+      // Final check - skip if still invalid
+      if (isNaN(lat) || isNaN(lon) || lat === 0 || lon === 0) {
+        return null;
+      }
     }
     
     // Normalize date - try multiple field name variations
@@ -148,6 +157,27 @@ function normalizeCrimeData(rawData, cityKey) {
       }
     }
     
+    // For NYC, combine cmplnt_fr_dt with cmplnt_fr_tm for accurate time
+    if (cityKey === 'nyc' && incident['cmplnt_fr_tm']) {
+      const timeStr = String(incident['cmplnt_fr_tm']).trim();
+      // NYC time format is "HH:MM:SS" (e.g., "00:30:00", "14:45:00")
+      if (timeStr && timeStr !== '(null)' && timeStr.includes(':')) {
+        const timeParts = timeStr.split(':');
+        if (timeParts.length >= 2) {
+          const hours = parseInt(timeParts[0], 10);
+          const minutes = parseInt(timeParts[1], 10);
+          
+          // Validate hours (0-23) and minutes (0-59)
+          if (!isNaN(hours) && !isNaN(minutes) && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+            const dateStrOnly = String(dateStr).split('T')[0]; // Get just the date part
+            const timeString = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+            // Create date in Eastern time (NYC timezone)
+            incidentDate = new Date(`${dateStrOnly}T${timeString}`);
+          }
+        }
+      }
+    }
+    
     // Skip invalid dates
     if (isNaN(incidentDate.getTime())) {
       return null;
@@ -161,15 +191,18 @@ function normalizeCrimeData(rawData, cityKey) {
     }
     category = category || 'Other';
     
-    return {
+    // Build normalized incident object
+    const normalizedIncident = {
       latitude: lat,
       longitude: lon,
       incident_datetime: incidentDate.toISOString(),
       incident_category: category,
       city: cityKey,
       cityName: config.name,
-      raw: incident // Keep raw data for reference
+      raw: incident // Keep raw data for reference (includes time fields for time-based filtering)
     };
+    
+    return normalizedIncident;
   }).filter(item => item !== null);
 }
 
@@ -195,7 +228,9 @@ function fetchCityCrimeData(cityKey) {
     if (cityKey === 'sf') {
       url = `${config.api.url}?$where=${config.api.dateField}>='${dateString}'&$limit=50000`;
     } else if (cityKey === 'nyc') {
-      url = `${config.api.url}?$where=${config.api.dateField}>='${dateString}'&$limit=50000`;
+      // NYC API uses Socrata SoQL - get the most recent records (no date filter)
+      // The API may have delayed data, so we'll get whatever is most recent and sort/filter on backend
+      url = `${config.api.url}?$order=${config.api.dateField} DESC&$limit=10000`;
     } else if (cityKey === 'la') {
       // LA API uses Socrata SoQL - just get the most recent records (no date filter)
       // The API may have delayed data, so we'll get whatever is most recent and sort/filter on backend
@@ -231,11 +266,25 @@ function fetchCityCrimeData(cityKey) {
           
           console.log(`📥 ${config.name}: Received ${rawData.length} raw incidents from API`);
           
+          // Debug: Log sample raw data for NYC
+          if (cityKey === 'nyc' && rawData.length > 0) {
+            const sample = rawData[0];
+            console.log(`🔍 NYC Sample: lat=${sample.latitude}, lon=${sample.longitude}, date=${sample.cmplnt_fr_dt}, time=${sample.cmplnt_fr_tm}`);
+          }
+          
           let normalizedData = normalizeCrimeData(rawData, cityKey);
           
-          // For LA, use the most recent data available (API may be delayed)
+          // Debug: Log normalization results
+          if (cityKey === 'nyc') {
+            console.log(`✅ NYC: Normalized ${normalizedData.length} incidents from ${rawData.length} raw records`);
+            if (normalizedData.length === 0 && rawData.length > 0) {
+              console.warn(`⚠️ NYC: All incidents filtered out during normalization. Check coordinate parsing.`);
+            }
+          }
+          
+          // For LA and NYC, use the most recent data available (API may be delayed)
           // Sort by date and take the most recent incidents (up to 5000 for heatmap)
-          if (cityKey === 'la') {
+          if (cityKey === 'la' || cityKey === 'nyc') {
             // Sort by date (most recent first)
             normalizedData.sort((a, b) => {
               const dateA = new Date(a.incident_datetime);
@@ -244,7 +293,6 @@ function fetchCityCrimeData(cityKey) {
             });
             
             // Take the most recent 5000 incidents for heatmap
-            // (The API query already orders by date_occ DESC and limits to 10000)
             normalizedData = normalizedData.slice(0, 5000);
             
             console.log(`🔍 ${config.name}: Using ${normalizedData.length} most recent incidents (API data may be delayed)`);
