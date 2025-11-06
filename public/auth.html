@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FamilyCircle - Login</title>
+  <title>SafeStep - Login</title>
   
   <style>
     * {
@@ -14,7 +14,7 @@
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-      background: linear-gradient(135deg, #F2E0C8 0%, #E6D3B7 100%);
+      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
       min-height: 100vh;
       display: flex;
       align-items: center;
@@ -23,9 +23,9 @@
     }
 
     .auth-container {
-      background: #F8F4F0;
+      background: white;
       border-radius: 24px;
-      box-shadow: 0 20px 60px rgba(139, 69, 19, 0.2);
+      box-shadow: 0 20px 60px rgba(59, 130, 246, 0.2);
       width: 100%;
       max-width: 440px;
       padding: 48px 40px;
@@ -38,7 +38,7 @@
 
     .logo h1 {
       font-size: 32px;
-      color: #8B4513;
+      color: #3B82F6;
       margin-bottom: 8px;
     }
 
@@ -79,9 +79,9 @@
     }
 
     .tab.active {
-      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      background: #3B82F6;
       color: white;
-      border-color: transparent;
+      border-color: #3B82F6;
     }
 
     .form-group {
@@ -107,7 +107,7 @@
 
     input:focus {
       outline: none;
-      border-color: #D2B48C;
+      border-color: #3B82F6;
     }
 
     .btn {
@@ -120,19 +120,20 @@
       cursor: pointer;
       transition: transform 0.2s, box-shadow 0.2s;
       margin-top: 24px;
-      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      background: #3B82F6;
       color: white;
     }
 
     .btn-primary {
-      background: linear-gradient(135deg, #D2B48C 0%, #BC9A6A 100%);
+      background: #3B82F6;
       color: white;
-      box-shadow: 0 4px 15px rgba(139, 69, 19, 0.3);
+      box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(139, 69, 19, 0.4);
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+      background: #2563EB;
     }
 
     .btn-primary:disabled {
@@ -183,14 +184,14 @@
     }
 
     .forgot-password-link a {
-      color: #667eea;
+      color: #3B82F6;
       text-decoration: none;
       font-size: 14px;
       transition: color 0.2s;
     }
 
     .forgot-password-link a:hover {
-      color: #764ba2;
+      color: #2563EB;
       text-decoration: underline;
     }
 
@@ -266,7 +267,7 @@
 <body>
   <div class="auth-container">
     <div class="logo">
-      <img src="family-circle-logo.png" alt="Family Circle" class="app-logo">
+      <img src="assets/logo.png" alt="SafeStep" class="app-logo">
       <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; font-weight: bold;">For the people you'd do anything to protect.</p>
     </div>
 
@@ -330,7 +331,7 @@
 
     <!-- Bypass Button -->
     <div style="margin-top: 24px; text-align: center;">
-      <button onclick="bypassAuth()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; opacity: 0.8; transition: opacity 0.2s;">
+      <button onclick="bypassAuth()" style="background: #3B82F6; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; opacity: 0.8; transition: opacity 0.2s;">
         🚀 Skip Login (Demo Mode)
       </button>
       <p style="color: #999; font-size: 12px; margin-top: 8px;">Use without authentication for testing</p>
@@ -363,7 +364,7 @@
       </form>
 
       <div style="text-align: center; margin-top: 16px;">
-        <a href="#" onclick="closeForgotPassword(); return false;" style="color: #667eea; text-decoration: none; font-size: 14px;">Back to Login</a>
+        <a href="#" onclick="closeForgotPassword(); return false;" style="color: #3B82F6; text-decoration: none; font-size: 14px;">Back to Login</a>
       </div>
     </div>
   </div>

@@ -3,37 +3,142 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FamilyCircle - Location Sharing</title>
+  <title>SafeStep - Location Sharing</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="/styles/main.css">
+  
+  <!-- JavaScript Modules -->
+  <script src="/scripts/utils.js"></script>
+  <script src="/scripts/map.js"></script>
   
   <!-- Google Maps API -->
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAZBWhNrRIQnu_Vg_lx2itJe4Aa9HayxoI&libraries=visualization,places&callback=initMap" async defer></script>
   
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3B82F6',
+            safe: '#10B981',
+            warning: '#F59E0B',
+            danger: '#EF4444',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
+    /* Custom animations */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .animate-pulse-slow {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    
+    .animate-fade-in {
+      animation: fadeIn 0.3s ease-out;
+    }
+    
+    /* Danger dot pulse */
+    .danger-dot {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    
+    /* Ensure map fills space */
+    #map {
+      position: relative;
+    }
+    
+    /* Icon button hover states */
+    .icon-btn:hover {
+      transform: scale(1.05);
+    }
+    
+    .icon-btn:active {
+      transform: scale(0.95);
     }
 
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-      background: #F2E0C8;
-      overflow: hidden;
-    }
-
-    #container {
-      display: flex;
-      height: 100vh;
-    }
-
+    /* Mobile Responsiveness */
+    @media (max-width: 768px) {
     #sidebar {
-      width: 340px;
-      background: #F8F4F0;
-      box-shadow: 2px 0 10px rgba(139, 69, 19, 0.15);
-      padding: 24px;
-      overflow-y: auto;
-      z-index: 1000;
+        position: fixed;
+        left: 0;
+        top: 0;
+        height: 100vh;
+        transform: translateX(-100%);
+        box-shadow: 4px 0 20px rgba(0, 0, 0, 0.3);
+      }
+
+      #sidebar.mobile-open {
+        transform: translateX(0);
+      }
+
+      #map {
+        width: 100%;
+      }
+
+      .mobile-menu-toggle {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 1001;
+        background: white;
+        border: none;
+        padding: 12px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        cursor: pointer;
+        font-size: 20px;
+      }
+
+      .mobile-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 999;
+      }
+
+      .mobile-overlay.active {
+        display: block;
+      }
+    }
+
+    @media (min-width: 769px) {
+      .mobile-menu-toggle {
+        display: none;
+      }
+      .mobile-overlay {
+        display: none;
+      }
     }
 
     #sidebar h1 {
@@ -89,6 +194,18 @@
       box-shadow: 0 6px 16px rgba(139, 69, 19, 0.4);
     }
 
+    /* Demo user special styling - keep blue */
+    .member-card.demo-user {
+      background: #3b82f6;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
+
+    .member-card.demo-user:hover {
+      border-color: #1d4ed8;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+    }
+
     .member-card.orange {
       background: linear-gradient(135deg, #CD853F 0%, #B8860B 100%);
       box-shadow: 0 4px 12px rgba(184, 134, 11, 0.4);
@@ -129,15 +246,42 @@
 
     .risk-score {
       background: rgba(255, 255, 255, 0.2);
-      padding: 12px;
-      border-radius: 8px;
-      margin-top: 12px;
+      padding: 16px;
+      border-radius: 12px;
+      margin-top: 16px;
+    }
+
+    .member-card.demo-user .risk-score {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.2);
     }
 
     .risk-score-number {
-      font-size: 32px;
+      font-size: 48px;
       font-weight: 700;
-      margin-bottom: 4px;
+      margin-bottom: 8px;
+      line-height: 1;
+    }
+
+    /* Risk Color Scale */
+    .risk-score-number.safe {
+      color: #4CAF50; /* Green */
+    }
+
+    .risk-score-number.low {
+      color: #8BC34A; /* Light Green */
+    }
+
+    .risk-score-number.moderate {
+      color: #FFC107; /* Yellow */
+    }
+
+    .risk-score-number.high {
+      color: #FF9800; /* Orange */
+    }
+
+    .risk-score-number.danger {
+      color: #F44336; /* Red */
     }
 
     .risk-level {
@@ -145,6 +289,43 @@
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      margin-top: 4px;
+    }
+
+    /* Risk Progress Bar */
+    .risk-progress {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 4px;
+      margin-top: 12px;
+      overflow: hidden;
+    }
+
+    .risk-progress-bar {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s ease, background 0.5s ease;
+    }
+
+    .risk-progress-bar.safe {
+      background: linear-gradient(90deg, #4CAF50, #8BC34A);
+    }
+
+    .risk-progress-bar.low {
+      background: linear-gradient(90deg, #8BC34A, #FFC107);
+    }
+
+    .risk-progress-bar.moderate {
+      background: linear-gradient(90deg, #FFC107, #FF9800);
+    }
+
+    .risk-progress-bar.high {
+      background: linear-gradient(90deg, #FF9800, #F44336);
+    }
+
+    .risk-progress-bar.danger {
+      background: linear-gradient(90deg, #F44336, #B71C1C);
     }
 
     .danger-info-btn {
@@ -196,10 +377,6 @@
       margin-top: 8px;
     }
 
-    #map {
-      flex: 1;
-      height: 100vh;
-    }
 
     .legend {
       margin-top: 32px;
@@ -268,14 +445,6 @@
       background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%);
     }
 
-    .member-card.green {
-      background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%);
-      box-shadow: 0 4px 12px rgba(86, 171, 47, 0.4);
-    }
-
-    .member-card.green:hover {
-      box-shadow: 0 6px 16px rgba(86, 171, 47, 0.5);
-    }
 
     .dot-green {
       background: #56ab2f;
@@ -283,9 +452,21 @@
 
     /* Collapsible Section Styles */
     .section {
-      margin-bottom: 20px;
+      margin-bottom: 24px;
       border-bottom: 1px solid #e0e0e0;
-      padding-bottom: 16px;
+      padding-bottom: 20px;
+    }
+
+    /* Improved spacing for member cards */
+    .member-card {
+      margin-bottom: 20px;
+    }
+
+    /* Add Location Section spacing */
+    .add-location-section {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 2px solid #e0e0e0;
     }
 
     .section-header {
@@ -347,12 +528,14 @@
       margin: 12px 0;
       box-shadow: 0 4px 12px rgba(30, 60, 114, 0.4);
       transition: transform 0.2s;
+      position: relative;
     }
 
     .location-card:hover {
       transform: translateY(-2px);
       box-shadow: 0 6px 16px rgba(30, 60, 114, 0.5);
     }
+
 
     .location-card-header {
       display: flex;
@@ -430,25 +613,6 @@
       font-style: italic;
     }
 
-    /* Add Location Button */
-    .btn-primary {
-      width: 100%;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      border: none;
-      padding: 14px;
-      border-radius: 12px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-      transition: transform 0.2s, box-shadow 0.2s;
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
-    }
 
     .btn-primary:disabled {
       opacity: 0.6;
@@ -665,64 +829,87 @@
       line-height: 1.5;
     }
 
-    /* Heatmap Toggle Button */
+    /* Heatmap Toggle Button - Compact */
     .heatmap-toggle {
-      margin-top: 16px;
-      padding: 12px 16px;
+      margin-top: 8px;
+      padding: 8px 12px;
       background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
       color: white;
-      font-weight: 600;
-      font-size: 14px;
+      font-weight: 500;
+      font-size: 12px;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+      box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      transition: all 0.3s ease;
+      transition: all 0.2s ease;
       width: 100%;
     }
 
     .heatmap-toggle:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(255, 107, 107, 0.4);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
     }
 
     .heatmap-toggle.active {
       background: linear-gradient(135deg, #4CAF50 0%, #66BB6A 100%);
-      box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+      box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+    }
+
+    .heatmap-toggle span {
+      font-size: 12px;
+    }
+
+    .button-group {
+      margin-top: 16px;
+    }
+
+    .button-group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #8B4513;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
     .toggle-text {
-      font-size: 13px;
-      color: rgba(255, 255, 255, 0.9);
+      display: none; /* Hide text, we'll use visual switch */
     }
 
-    /* News Status Box */
-    .news-status-box {
-      margin-top: 16px;
-      padding: 12px 16px;
-      background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
-      border-left: 4px solid #4caf50;
-      border-radius: 8px;
-      font-size: 13px;
-      color: #2e7d32;
-      box-shadow: 0 2px 8px rgba(76, 175, 80, 0.2);
+    /* Visual Toggle Switch */
+    .toggle-switch {
+      width: 44px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 12px;
+      position: relative;
+      transition: background 0.3s ease;
+      flex-shrink: 0;
     }
 
-    .news-status-title {
-      font-weight: 600;
-      margin-bottom: 4px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+    .toggle-switch.active {
+      background: rgba(255, 255, 255, 0.9);
     }
 
-    .news-status-meta {
-      font-size: 11px;
-      color: #558b2f;
-      opacity: 0.9;
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-switch.active::after {
+      transform: translateX(20px);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     }
 
     /* Incident Details List */
@@ -774,112 +961,6 @@
       font-style: italic;
     }
 
-    /* Chat Bubble Styles */
-    .chat-bubble {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      width: 60px;
-      height: 60px;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 50%;
-      cursor: pointer;
-      box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 24px;
-      color: white;
-      transition: all 0.3s ease;
-      z-index: 1000;
-    }
-
-    .chat-bubble:hover {
-      transform: scale(1.1);
-      box-shadow: 0 6px 25px rgba(102, 126, 234, 0.6);
-    }
-
-    .chat-window {
-      position: fixed;
-      bottom: 90px;
-      right: 20px;
-      width: 350px;
-      height: 400px;
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
-      display: none;
-      flex-direction: column;
-      z-index: 1001;
-      overflow: hidden;
-    }
-
-    .chat-header {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      padding: 12px 16px;
-      font-weight: 600;
-      font-size: 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .chat-close {
-      background: none;
-      border: none;
-      color: white;
-      font-size: 18px;
-      cursor: pointer;
-      padding: 4px;
-    }
-
-    .chat-messages {
-      flex: 1;
-      padding: 16px;
-      overflow-y: auto;
-      background: #f8f9fa;
-    }
-
-    .message {
-      margin-bottom: 12px;
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      line-height: 1.4;
-    }
-
-    .message.user {
-      background: #667eea;
-      color: white;
-      margin-left: 40px;
-    }
-
-    .message.bot {
-      background: white;
-      color: #333;
-      margin-right: 40px;
-      border: 1px solid #e0e0e0;
-    }
-
-    .chat-input-container {
-      padding: 12px;
-      background: white;
-      border-top: 1px solid #e0e0e0;
-    }
-
-    .chat-input {
-      width: 100%;
-      padding: 8px 12px;
-      border: 1px solid #ddd;
-      border-radius: 20px;
-      font-size: 13px;
-      outline: none;
-    }
-
-        .chat-input:focus {
-            border-color: #667eea;
-        }
 
         /* Danger explanation dropdown styles */
         .danger-explanation {
@@ -936,144 +1017,360 @@
             font-style: italic;
         }
 
-    .typing-indicator {
-      display: none;
-      padding: 8px 12px;
-      font-size: 12px;
+
+    /* Tooltip Styles */
+    .tooltip-container {
+      position: relative;
+      display: inline-block;
+    }
+
+    .tooltip-icon {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.1);
       color: #666;
-      font-style: italic;
+      text-align: center;
+      font-size: 11px;
+      line-height: 16px;
+      cursor: help;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .tooltip {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      bottom: 125%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #333;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      white-space: nowrap;
+      z-index: 10000;
+      transition: opacity 0.3s, visibility 0.3s;
+      pointer-events: none;
+      max-width: 250px;
+      white-space: normal;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .tooltip::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      border: 5px solid transparent;
+      border-top-color: #333;
+    }
+
+    .tooltip-container:hover .tooltip {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    /* Loading Skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+      background-size: 200% 100%;
+      animation: loading 1.5s infinite;
+      border-radius: 8px;
+    }
+
+    @keyframes loading {
+      0% {
+        background-position: 200% 0;
+      }
+      100% {
+        background-position: -200% 0;
+      }
+    }
+
+    .skeleton-card {
+      height: 120px;
+      margin-bottom: 16px;
+    }
+
+    /* Toast Notifications */
+    .toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #333;
+      color: white;
+      padding: 16px 24px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transform: translateY(-100px);
+      opacity: 0;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+      max-width: 400px;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    
+    #toast-container {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .toast.success {
+      background: #4CAF50;
+    }
+
+    .toast.error {
+      background: #F44336;
+    }
+
+    .toast.info {
+      background: #2196F3;
+    }
+
+    .toast-icon {
+      font-size: 20px;
+    }
+
+    /* Button Group for Heatmap Controls */
+    .button-group {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .button-group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
     }
   </style>
+  <!-- Note: Most CSS has been moved to /styles/main.css -->
 </head>
 <body>
-  <div id="container">
-    <div id="sidebar">
-      <div class="logo-container">
-        <img src="family-circle-logo.png" alt="Family Circle" class="app-logo">
+  <!-- Mobile Menu Toggle -->
+  <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">☰</button>
+  <div class="mobile-overlay" id="mobile-overlay" onclick="toggleMobileMenu()"></div>
+  
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+    <!-- Main Container -->
+    <div class="flex h-screen bg-[#F9FAFB] overflow-hidden">
+      <!-- Sidebar -->
+      <div id="sidebar" class="w-[280px] bg-white border-r border-gray-200 transition-all duration-300 ease-in-out relative z-50 flex flex-col h-full">
+        
+        <div class="p-5 flex-1 overflow-y-auto">
+          <!-- Logo Section -->
+          <div class="mb-6 flex justify-center">
+            <img src="assets/logo.png" alt="SafeStep" class="h-16 w-auto">
       </div>
       
-      <div id="user-info" style="background: #F0E6D2; padding: 12px; border-radius: 8px; margin-bottom: 20px; display: none;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <div>
-            <div style="font-weight: 600; color: #333; font-size: 14px;" id="user-name">Loading...</div>
-            <div style="font-size: 12px; color: #999;" id="user-email">Loading...</div>
-          </div>
-          <button onclick="handleLogout()" style="padding: 6px 12px; background: #ff6b6b; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;">Logout</button>
-        </div>
-        <div style="display: flex; gap: 6px; align-items: center;">
-          <div style="flex: 1; background: white; padding: 8px 10px; border-radius: 6px; font-size: 12px; color: #667eea; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-            <span>🔑</span>
-            <span id="family-code-display">Loading...</span>
-          </div>
-          <button onclick="showFamilyModal()" style="padding: 8px 12px; background: #667eea; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;">👥 Family</button>
-        </div>
-      </div>
-      
-      <div class="loading" id="loading">
+          <!-- Loading State -->
+          <div id="loading" class="text-center py-8 text-gray-500">
         Loading crime data...
       </div>
 
-      <div id="members-container" style="display: none;">
-        <!-- FAMILY MEMBERS SECTION -->
+          <!-- Main Content Container -->
+          <div id="members-container" style="display: none;" class="space-y-5">
+            <!-- Family Members Section -->
         <div class="section">
-          <div class="section-header" onclick="toggleSection('family')">
-            <span class="arrow" id="family-arrow">▼</span>
-            <span class="section-title">👥 Family Members</span>
-            <span class="count" id="family-count">(0)</span>
+              <button 
+                onclick="toggleSection('family')"
+                class="w-full flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                <div class="flex items-center gap-2">
+                  <i data-lucide="users" class="w-4 h-4 text-gray-600" id="family-icon"></i>
+                  <span class="font-semibold text-sm text-gray-900">Family Members</span>
+                  <span class="text-xs text-gray-500" id="family-count">(0)</span>
           </div>
+                <i data-lucide="chevron-down" id="family-arrow" class="w-4 h-4 text-gray-400 transition-transform"></i>
+              </button>
           
-          <div class="section-content" id="family-content">
-            <!-- Family member cards will be dynamically added here -->
-            <div class="empty-state">
+              <div id="family-content" class="mt-2 max-h-96 overflow-y-auto space-y-2">
+                <div class="empty-state text-center py-8 text-sm text-gray-400 italic">
               Waiting for family members to share their location...
             </div>
           </div>
         </div>
 
-        <!-- CHECKED LOCATIONS SECTION -->
+            <!-- Checked Locations Section -->
         <div class="section">
-          <div class="section-header" onclick="toggleSection('locations')">
-            <span class="arrow" id="locations-arrow">▼</span>
-            <span class="section-title">📍 Checked Locations</span>
-            <span class="count" id="locations-count">(0)</span>
+              <button 
+                onclick="toggleSection('locations')"
+                class="w-full flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                <div class="flex items-center gap-2">
+                  <i data-lucide="map-pin" class="w-4 h-4 text-gray-600"></i>
+                  <span class="font-semibold text-sm text-gray-900">Checked Locations</span>
+                  <span class="text-xs text-gray-500" id="locations-count">(0)</span>
           </div>
-          
-          <div class="section-content" id="locations-content">
-            <div id="locations-list"></div>
-            <div class="empty-state" id="empty-locations">
+                <i data-lucide="chevron-down" id="locations-arrow" class="w-4 h-4 text-gray-400 transition-transform"></i>
+              </button>
+              
+              <div id="locations-content" class="mt-2 space-y-2">
+                <div id="locations-list" class="space-y-2"></div>
+                <div id="empty-locations" class="text-center py-8 text-sm text-gray-400 italic">
               Click map or search to check a location
-            </div>
-          </div>
         </div>
 
-        <!-- ADD LOCATION CONTROLS -->
-        <div class="add-location-section">
-          <button class="btn-primary" id="add-location-btn" onclick="toggleAddMode()">
-            📍 Check New Location
+                <!-- Add Location Button -->
+                <button 
+                  id="add-location-btn" 
+                  onclick="toggleAddMode()"
+                  class="w-full mt-3 flex items-center justify-center gap-1.5 bg-primary text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
+                >
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Add Location</span>
           </button>
           
-          <div id="search-box" style="display: none;">
-            <input type="text" id="location-search" 
-                   placeholder="Enter address (e.g., Golden Gate Park, SF)">
-            <button onclick="searchLocation()">Search</button>
-            <button onclick="cancelAdd()">Cancel</button>
+                <!-- Search Box -->
+                <div id="search-box" style="display: none;" class="mt-3 space-y-2">
+                  <input 
+                    type="text" 
+                    id="location-search" 
+                    placeholder="Enter address..."
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                  >
+                  <div class="flex gap-2">
+                    <button 
+                      onclick="searchLocation()"
+                      class="flex-1 bg-primary text-white px-4 py-2 rounded-lg font-medium hover:bg-primary/90 transition-colors"
+                    >
+                      Search
+                    </button>
+                    <button 
+                      onclick="cancelAdd()"
+                      class="flex-1 bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
           </div>
           
-          <div id="map-click-hint" style="display: none;">
+                <div id="map-click-hint" style="display: none;" class="text-xs text-gray-500 italic mt-2">
             💡 Click anywhere on the map to check that location
+                </div>
+              </div>
           </div>
         </div>
 
-        <!-- Heatmap Toggle Button -->
-        <button class="heatmap-toggle" id="heatmap-toggle" onclick="toggleHeatmap()">
-          <span>🔥 Crime Heatmap</span>
-          <span class="toggle-text">OFF</span>
+          <!-- Sidebar Footer Actions -->
+          <div class="mt-auto pt-5 border-t border-gray-200 space-y-2">
+            <!-- Invite Members Button -->
+            <button 
+              onclick="showFamilyModal()"
+              class="w-full flex items-center justify-center gap-2 bg-primary text-white px-4 py-2.5 rounded-lg font-medium hover:bg-primary/90 transition-colors"
+            >
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+              <span>Invite Members</span>
         </button>
 
-        <!-- Time-Based Heatmap Toggle Button -->
-        <button class="heatmap-toggle" id="time-heatmap-toggle" onclick="toggleTimeBasedHeatmap()" style="background: linear-gradient(135deg, #FF9800 0%, #FFC107 100%); box-shadow: 0 4px 12px rgba(255, 152, 0, 0.3);">
-          <span>⏰ Time-Based Risk</span>
-          <span class="toggle-text" id="time-heatmap-status">OFF</span>
+            <!-- Sign Out Button -->
+            <button 
+              onclick="handleLogout()"
+              class="w-full flex items-center justify-center gap-2 bg-gray-200 text-gray-700 px-4 py-2.5 rounded-lg font-medium hover:bg-gray-300 transition-colors"
+            >
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+              <span>Sign Out</span>
         </button>
-
-        <!-- Pin All Crimes Button -->
-        <button class="heatmap-toggle" id="pin-crimes-toggle" onclick="toggleCrimePins()" style="background: linear-gradient(135deg, #6C5CE7 0%, #A29BFE 100%); box-shadow: 0 4px 12px rgba(108, 92, 231, 0.3);">
-          <span>📍 Pin All Crimes</span>
-          <span class="toggle-text" id="pin-crimes-status">OFF</span>
+          </div>
+        </div>
+        
+        <!-- Sidebar Toggle Button (Bottom Outside) -->
+        <button 
+          id="sidebar-toggle" 
+          onclick="toggleSidebar()"
+          class="absolute bottom-6 -right-4 z-10 bg-white border border-gray-200 rounded-lg p-2 shadow-md hover:bg-gray-50 transition-all"
+          title="Collapse sidebar"
+        >
+          <i data-lucide="chevron-left" id="sidebar-toggle-icon" class="w-4 h-4 text-gray-600"></i>
         </button>
-
-        <!-- News Status Container -->
-        <div id="news-status-container"></div>
-
-          </div>
-          </div>
-
-    <div id="map"></div>
-          </div>
-
-  <!-- Chat Bubble -->
-  <div class="chat-bubble" id="chat-bubble" onclick="toggleChat()">
-    🤖
-  </div>
-
-  <!-- Chat Window -->
-  <div class="chat-window" id="chat-window">
-    <div class="chat-header">
-      <span>Safety Advisor</span>
-      <button class="chat-close" onclick="toggleChat()">×</button>
-    </div>
-    <div class="chat-messages" id="chat-messages">
-      <div class="message bot">
-        Hey! I'm your witty SF safety advisor 🗺️ Ask me anything about staying safe!
       </div>
+      
+      <!-- Sidebar Expand Button (Shown when collapsed, Bottom Outside) -->
+      <button 
+        id="sidebar-expand" 
+        onclick="toggleSidebar()"
+        class="absolute bottom-6 left-0 z-10 bg-white border border-gray-200 rounded-r-lg p-2 shadow-md hover:bg-gray-50 transition-all"
+        title="Expand sidebar"
+        style="display: none;"
+      >
+        <i data-lucide="chevron-right" class="w-4 h-4 text-gray-600"></i>
+      </button>
+
+      <!-- Map Area -->
+      <div id="map" class="flex-1 relative"></div>
+      
+      <!-- Floating Map Controls Panel -->
+      <div class="absolute bottom-6 right-6 z-40 bg-white rounded-xl shadow-lg border border-gray-200 p-3 space-y-2 animate-fade-in">
+        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide px-2 pb-2 border-b border-gray-100">
+          Map Controls
+          </div>
+
+        <!-- Crime Heatmap Toggle -->
+        <button 
+          id="heatmap-toggle" 
+          onclick="toggleHeatmap()"
+          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
+        >
+          <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i>
+          <span class="flex-1 text-left">Crime Heatmap</span>
+          <div id="heatmap-switch" class="w-10 h-6 rounded-full bg-gray-200 relative">
+            <div class="absolute top-1 left-1 w-4 h-4 bg-white rounded-full"></div>
+          </div>
+        </button>
+        
+        <!-- Time-Based Risk Toggle -->
+        <button 
+          id="time-heatmap-toggle" 
+          onclick="toggleTimeBasedHeatmap()"
+          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
+        >
+          <i data-lucide="clock" class="w-5 h-5 text-warning"></i>
+          <span class="flex-1 text-left">Time-Risk Overlay</span>
+          <div id="time-heatmap-switch" class="w-10 h-6 rounded-full bg-gray-200 relative">
+            <div class="absolute top-1 left-1 w-4 h-4 bg-white rounded-full"></div>
+  </div>
+        </button>
+        
+        <!-- Pin All Crimes Toggle -->
+        <button 
+          id="pin-crimes-toggle" 
+          onclick="toggleCrimePins()"
+          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
+        >
+          <i data-lucide="map-pin" class="w-5 h-5 text-primary"></i>
+          <span class="flex-1 text-left">Show All Crimes</span>
+          <div id="pin-crimes-switch" class="w-10 h-6 rounded-full bg-gray-200 relative">
+            <div class="absolute top-1 left-1 w-4 h-4 bg-white rounded-full"></div>
     </div>
-    <div class="typing-indicator" id="typing-indicator">
-      Safety advisor is thinking...
-    </div>
-    <div class="chat-input-container">
-      <input type="text" class="chat-input" id="chat-input" placeholder="Ask about safety..." onkeypress="handleChatKeyPress(event)">
+        </button>
     </div>
   </div>
+
 
   <!-- Family Modal -->
   <div class="modal-overlay" id="modal-overlay" onclick="closeFamilyModal()"></div>
@@ -1182,81 +1479,49 @@
   </script>
   
   <script>
-    // Crime weights (severity scale)
-    const crimeWeights = {
-      'Homicide': 100,
-      'Rape': 95,
-      'Kidnapping': 90,
-      'Robbery': 80,
-      'Assault': 70,
-      'Human Trafficking': 95,
-      'Sex Offense': 85,
-      'Weapons Offense': 75,
-      'Arson': 65,
-      'Burglary': 30,
-      'Carjacking': 70,
-      'Motor Vehicle Theft': 30,
-      'Larceny Theft': 25,
-      'Drug Offense': 15,
-      'Stolen Property': 40,
-      'Embezzlement': 25,
-      'Vandalism': 20,
-      'Trespassing': 15,
-      'Disorderly Conduct': 12,
-      'Fraud': 18,
-      'Forgery': 15,
-      'Prostitution': 10,
-      'Traffic Violation': 5,
-      'Suspicious Activity': 8,
-      'Other': 10
-    };
+    // Utility functions are now in /scripts/utils.js
 
-    // Calculate distance between two points using Haversine formula
-    function getDistance(lat1, lon1, lat2, lon2) {
-      const R = 3959; // Earth's radius in miles
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                Math.sin(dLon/2) * Math.sin(dLon/2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-      return R * c;
-    }
-
-    // Get recency factor based on days ago (optimized for 14-day window)
-    // Recent crimes weighted much more heavily for actionable insights
-    function getRecencyFactor(daysAgo) {
-      if (daysAgo <= 1) return 2.0;      // Last 24 hours - highest weight
-      if (daysAgo <= 3) return 1.5;     // Last 3 days - very high
-      if (daysAgo <= 7) return 1.2;      // Last week - high
-      if (daysAgo <= 14) return 1.0;     // Last 2 weeks - standard
-      return 0.1; // Older than 14 days (shouldn't happen with new filter, but just in case)
-    }
-
-    // Get time of day multiplier
-    function getTimeMultiplier(hour) {
-      if (hour >= 22 || hour < 5) return 1.3;
-      if (hour >= 18 && hour < 22) return 1.15;
-      if (hour >= 5 && hour < 8) return 0.9;
-      return 1.0;
-    }
-
-    // Calculate risk score for a location using Elasticsearch API
+    // Calculate risk score for a location using API
     async function calculateRiskScoreElasticsearch(lat, lon, radiusMiles = 0.5) {
       try {
-        const response = await fetch(`/api/crimes-nearby?lat=${lat}&lon=${lon}&radius=${radiusMiles}`);
-        const data = await response.json();
+        // Try with default radius first
+        let response = await fetch(`/api/crimes-nearby?lat=${lat}&lon=${lon}&radius=${radiusMiles}`);
         
-        if (!data.crimes) {
-          throw new Error('No crime data received');
+        if (!response.ok) {
+          throw new Error(`API returned ${response.status}: ${response.statusText}`);
         }
         
-        const nearbyIncidents = data.crimes;
-        console.log(`⚡ Elasticsearch returned ${nearbyIncidents.length} crimes for (${lat}, ${lon})`);
+        let data = await response.json();
+        
+        if (!data || !data.crimes) {
+          throw new Error('No crime data received from API');
+        }
+        
+        let nearbyIncidents = data.crimes;
+        console.log(`⚡ API returned ${nearbyIncidents.length} crimes within ${radiusMiles} miles of (${lat}, ${lon})`);
+        
+        // If no crimes found with default radius, try a larger radius (1 mile) to ensure we're not missing data
+        if (nearbyIncidents.length === 0) {
+          console.log(`📍 No crimes in ${radiusMiles} mile radius, trying 1 mile radius...`);
+          const largerRadius = 1.0;
+          response = await fetch(`/api/crimes-nearby?lat=${lat}&lon=${lon}&radius=${largerRadius}`);
+          if (response.ok) {
+            data = await response.json();
+            if (data && data.crimes) {
+              nearbyIncidents = data.crimes;
+              console.log(`⚡ Found ${nearbyIncidents.length} crimes within ${largerRadius} miles`);
+              radiusMiles = largerRadius; // Use larger radius for calculation
+            }
+          }
+          
+          if (nearbyIncidents.length === 0) {
+            console.log(`📍 No crimes found in ${largerRadius} mile radius - this appears to be a safe area`);
+          }
+        }
         
         return calculateRiskScoreFromIncidents(nearbyIncidents, radiusMiles);
       } catch (error) {
-        console.error('Elasticsearch query failed:', error);
+        console.error('❌ API query failed:', error);
         throw error;
       }
     }
@@ -1272,125 +1537,9 @@
       return calculateRiskScoreFromIncidents(nearbyIncidents, radiusMiles);
     }
 
-    // Core risk calculation logic (shared by both methods)
-    function calculateRiskScoreFromIncidents(nearbyIncidents, radiusMiles = 0.5) {
-      let rawScore = 0;
-      let violentCount = 0;
-      let propertyCount = 0;
-      let otherCount = 0;
-      
-      nearbyIncidents.forEach(incident => {
-        const category = incident.incident_category || 'Other';
-        const weight = crimeWeights[category] || 10;
-        
-        const incidentDate = new Date(incident.incident_datetime);
-        const daysAgo = (Date.now() - incidentDate.getTime()) / (1000 * 60 * 60 * 24);
-        const recency = getRecencyFactor(daysAgo);
-        
-        const hour = incidentDate.getHours();
-        const timeMultiplier = getTimeMultiplier(hour);
-        
-        const incidentScore = weight * recency * timeMultiplier;
-        rawScore += incidentScore;
-        
-        if (weight >= 70) violentCount++;
-        else if (weight >= 25) propertyCount++;
-        else otherCount++;
-      });
-      
-      const normalizedScore = rawScore / 180; // Normalize over 180 days
-      const density = nearbyIncidents.length / (Math.PI * radiusMiles * radiusMiles);
-      const densityBoost = Math.min(1 + (density / 100), 2.0);
-      const finalScore = Math.round(normalizedScore * densityBoost);
-      
-      return {
-        score: finalScore,
-        violentCrimes: violentCount,
-        propertyCrimes: propertyCount,
-        otherCrimes: otherCount,
-        totalIncidents: nearbyIncidents.length,
-        density: density.toFixed(1)
-      };
-    }
-
-    // Get risk level from score
-    function getRiskLevel(score) {
-      if (score >= 150) {
-        return { level: 'EXTREME', color: '#8B0000', emoji: '🔴', description: 'Very dangerous' };
-      }
-      if (score >= 100) {
-        return { level: 'VERY HIGH', color: '#FF0000', emoji: '🔴', description: 'High crime area' };
-      }
-      if (score >= 66) {
-        return { level: 'HIGH', color: '#FF4500', emoji: '🟠', description: 'Elevated risk' };
-      }
-      if (score >= 46) {
-        return { level: 'MODERATE', color: '#FFA500', emoji: '🟡', description: 'Moderate risk' };
-      }
-      if (score >= 31) {
-        return { level: 'LOW', color: '#FFD700', emoji: '🟡', description: 'Low risk' };
-      }
-      if (score >= 5) {
-        return { level: 'VERY LOW', color: '#90EE90', emoji: '🟢', description: 'Very safe' };
-      }
-      return { level: 'MINIMAL', color: '#00AA00', emoji: '🟢', description: 'Extremely safe' };
-    }
-
-    // Initialize Google Map - called by Google Maps API callback
-    let map;
-    window.initMap = function() {
-      map = new google.maps.Map(document.getElementById('map'), {
-        center: { lat: 37.7965, lng: -122.4186 },
-        zoom: 13,
-        mapTypeId: 'roadmap',
-        styles: [
-          {
-            featureType: 'poi',
-            elementType: 'labels',
-            stylers: [{ visibility: 'off' }]
-          }
-        ]
-      });
-      
-      console.log('✅ Google Maps initialized');
-      
-      // Listen for map center changes to reload heatmap data if city changes
-      let mapCenterChangeTimer = null;
-      google.maps.event.addListener(map, 'center_changed', () => {
-        // Debounce: reload data 1 second after user stops moving the map
-        clearTimeout(mapCenterChangeTimer);
-        mapCenterChangeTimer = setTimeout(() => {
-          if ((heatmapEnabled || timeBasedHeatmapEnabled) && map) {
-            const center = map.getCenter();
-            const currentCity = detectCity(center.lat(), center.lng());
-            // Reload if we've moved to a different city
-            if (currentCity && lastLoadedCity !== currentCity) {
-              console.log(`🔄 City changed from ${lastLoadedCity} to ${currentCity}, reloading heatmap data...`);
-              loadCrimeDataForHeatmap().then(() => {
-                // Regenerate heatmap with new data
-                if (heatmapEnabled) {
-                  console.log(`🔥 Regenerating heatmap for ${currentCity} with ${allCrimeData ? allCrimeData.length : 0} incidents`);
-                  if (heatmapLayer) {
-                    heatmapLayer.setMap(null);
-                    heatmapLayer = null;
-                  }
-                  // Explicitly pass allCrimeData to ensure it uses the new data
-                  createHeatmap(allCrimeData || []);
-                }
-                if (timeBasedHeatmapEnabled) {
-                  refreshTimeBasedHeatmap();
-                }
-              });
-            }
-          }
-        }, 1000); // Wait 1 second after last center change
-      });
-      
-      // Initialize app when map is ready
-      if (window.initializeApp) {
-        window.initializeApp();
-      }
-    };
+    // Core risk calculation and helper functions are now in /scripts/utils.js
+    // Map functions (initMap, createHeatmap, toggleHeatmap, etc.) are now in /scripts/map.js
+    // Map state (allCrimeData, heatmapEnabled, etc.) is managed in map.js
 
     // Global state for checked locations
     let isAddingLocation = false;
@@ -1398,864 +1547,9 @@
     let locationCircles = [];
     let crimeData = null; // Store crime data globally
     
-    // Global state for heatmap
-    let allCrimeData = null; // Store all crime data for heatmap
-    let heatmapEnabled = false;
-    let heatmapLayer = null;
-    let lastLoadedCity = null; // Track which city's data is currently loaded
-    
-    // Global state for time-based heatmap
-    let timeBasedHeatmapEnabled = false;
-    let timeBasedHeatmapLayer = null;
-    let timeBasedRefreshTimer = null; // Timer for auto-refresh every 30 minutes
-    
-    // Global state for crime pins
-    let crimePinsEnabled = false;
-    let crimeMarkers = []; // Array to store all crime location markers
-
-    // Determine which city based on coordinates
-    function detectCity(lat, lon) {
-      // SF bounds
-      if (lat >= 37.70 && lat <= 37.84 && lon >= -122.52 && lon <= -122.35) {
-        return 'sf';
-      }
-      // NYC bounds
-      if (lat >= 40.48 && lat <= 40.92 && lon >= -74.26 && lon <= -73.70) {
-        return 'nyc';
-      }
-      // LA bounds
-      if (lat >= 33.70 && lat <= 34.34 && lon >= -118.68 && lon <= -118.14) {
-        return 'la';
-      }
-      return null;
-    }
-
-    // Load crime data for heatmap
-    async function loadCrimeDataForHeatmap() {
-      try {
-        if (!map) {
-          console.error('Map not initialized');
-          return;
-        }
-        
-        const center = map.getCenter();
-        const lat = center.lat();
-        const lon = center.lng();
-        const currentCity = detectCity(lat, lon);
-        
-        console.log(`🔥 Loading crime data for heatmap (past 2 weeks) at (${lat}, ${lon}) - City: ${currentCity || 'unknown'}...`);
-        
-        // Use city parameter to get specific city data
-        const cityParam = currentCity ? `&city=${currentCity}` : '';
-        const response = await fetch(`/api/crime-data?lat=${lat}&lon=${lon}${cityParam}`);
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status} ${response.statusText}`);
-        }
-        allCrimeData = await response.json();
-        lastLoadedCity = currentCity;
-        console.log(`✅ Loaded ${allCrimeData.length} incidents from past 2 weeks for heatmap (City: ${currentCity || 'unknown'})`);
-        
-        if (allCrimeData.length === 0) {
-          console.warn(`⚠️ No crime data found for location (${lat}, ${lon}). Check if this city is supported.`);
-        }
-      } catch (error) {
-        console.error('❌ Failed to load heatmap data:', error);
-        allCrimeData = [];
-        lastLoadedCity = null;
-      }
-    }
-
-    // Toggle heatmap visibility
-    async function toggleHeatmap() {
-      // If time-based heatmap is enabled, disable it first
-      if (timeBasedHeatmapEnabled) {
-        toggleTimeBasedHeatmap();
-      }
-      
-      heatmapEnabled = !heatmapEnabled;
-      const toggleBtn = document.getElementById('heatmap-toggle');
-      const toggleText = toggleBtn.querySelector('.toggle-text');
-      
-      if (heatmapEnabled) {
-        // Check if we need to reload data (different city or no data)
-        const center = map.getCenter();
-        const currentCity = detectCity(center.lat(), center.lng());
-        const needsReload = !allCrimeData || allCrimeData.length === 0 || lastLoadedCity !== currentCity;
-        
-        if (needsReload) {
-          toggleBtn.disabled = true;
-          toggleText.textContent = 'Loading...';
-          await loadCrimeDataForHeatmap();
-          toggleBtn.disabled = false;
-        }
-        createHeatmap(allCrimeData);
-        toggleBtn.classList.add('active');
-        toggleText.textContent = 'ON';
-      } else {
-        if (heatmapLayer) {
-          heatmapLayer.setMap(null);
-          heatmapLayer = null;
-        }
-        toggleBtn.classList.remove('active');
-        toggleText.textContent = 'OFF';
-      }
-    }
-
-    // Filter crime data by time of day (current time ±30 minutes)
-    function filterCrimesByTime(crimeData) {
-      if (!crimeData || crimeData.length === 0) return [];
-      
-      const now = new Date();
-      // Use local hours/minutes for comparison (time_occ is in local timezone for each city)
-      // LA times are in Pacific, SF times are in Pacific, so we compare in local time
-      const currentHour = now.getHours();
-      const currentMinute = now.getMinutes();
-      const currentTimeMinutes = currentHour * 60 + currentMinute;
-      
-      // Window: ±30 minutes (1 hour total)
-      const windowStart = currentTimeMinutes - 30;
-      const windowEnd = currentTimeMinutes + 30;
-      
-      console.log(`⏰ Filtering by time: Current local time is ${String(currentHour).padStart(2, '0')}:${String(currentMinute).padStart(2, '0')} (${currentTimeMinutes} minutes), window: ${windowStart}-${windowEnd}`);
-      
-      return crimeData.filter(incident => {
-        if (!incident.incident_datetime) return false;
-        
-        // For LA and NYC, use raw time fields directly for accurate time-based filtering
-        // For SF, extract from incident_datetime
-        let incidentHour, incidentMinute;
-        
-        if (incident.city === 'la' && incident.raw && incident.raw.time_occ) {
-          // LA: Parse time_occ (HHMM format, e.g., "0845" or "845")
-          const timeOcc = String(incident.raw.time_occ).trim().padStart(4, '0');
-          if (timeOcc.length === 4) {
-            incidentHour = parseInt(timeOcc.substring(0, 2), 10);
-            incidentMinute = parseInt(timeOcc.substring(2, 4), 10);
-          } else {
-            // Fallback to datetime if time_occ is invalid
-            const incidentDate = new Date(incident.incident_datetime);
-            incidentHour = incidentDate.getHours();
-            incidentMinute = incidentDate.getMinutes();
-          }
-        } else if (incident.city === 'nyc' && incident.raw && incident.raw.cmplnt_fr_tm) {
-          // NYC: Parse cmplnt_fr_tm (HH:MM:SS format, e.g., "00:30:00", "14:45:00")
-          const timeStr = String(incident.raw.cmplnt_fr_tm).trim();
-          if (timeStr && timeStr !== '(null)' && timeStr.includes(':')) {
-            const timeParts = timeStr.split(':');
-            if (timeParts.length >= 2) {
-              incidentHour = parseInt(timeParts[0], 10);
-              incidentMinute = parseInt(timeParts[1], 10);
-            } else {
-              // Fallback to datetime if time is invalid
-              const incidentDate = new Date(incident.incident_datetime);
-              incidentHour = incidentDate.getHours();
-              incidentMinute = incidentDate.getMinutes();
-            }
-          } else {
-            // Fallback to datetime if time field is missing
-            const incidentDate = new Date(incident.incident_datetime);
-            incidentHour = incidentDate.getHours();
-            incidentMinute = incidentDate.getMinutes();
-          }
-        } else {
-          // SF: Extract from incident_datetime (stored in local time)
-          const incidentDate = new Date(incident.incident_datetime);
-          incidentHour = incidentDate.getHours();
-          incidentMinute = incidentDate.getMinutes();
-        }
-        
-        // Validate extracted time
-        if (isNaN(incidentHour) || isNaN(incidentMinute)) return false;
-        
-        const incidentTimeMinutes = incidentHour * 60 + incidentMinute;
-        
-        // Handle wrap-around (e.g., if current time is 23:45, include 00:00-00:15)
-        let inWindow = false;
-        if (windowStart < 0) {
-          // Window crosses midnight going backwards
-          inWindow = incidentTimeMinutes >= (windowStart + 1440) || incidentTimeMinutes <= windowEnd;
-        } else if (windowEnd >= 1440) {
-          // Window crosses midnight going forwards
-          inWindow = incidentTimeMinutes >= windowStart || incidentTimeMinutes <= (windowEnd - 1440);
-        } else {
-          // Normal case: window doesn't cross midnight
-          inWindow = incidentTimeMinutes >= windowStart && incidentTimeMinutes <= windowEnd;
-        }
-        
-        return inWindow;
-      });
-    }
-
-    // Toggle time-based heatmap
-    async function toggleTimeBasedHeatmap() {
-      // If regular heatmap is enabled, disable it first
-      if (heatmapEnabled) {
-        toggleHeatmap();
-      }
-      
-      timeBasedHeatmapEnabled = !timeBasedHeatmapEnabled;
-      const toggleBtn = document.getElementById('time-heatmap-toggle');
-      const statusText = document.getElementById('time-heatmap-status');
-      
-      if (timeBasedHeatmapEnabled) {
-        // Check if we need to reload data
-        const center = map.getCenter();
-        const currentCity = detectCity(center.lat(), center.lng());
-        const needsReload = !allCrimeData || allCrimeData.length === 0 || lastLoadedCity !== currentCity;
-        
-        if (needsReload) {
-          toggleBtn.disabled = true;
-          statusText.textContent = 'Loading...';
-          await loadCrimeDataForHeatmap();
-          toggleBtn.disabled = false;
-        }
-        
-        // Filter data by current time and create heatmap
-        refreshTimeBasedHeatmap();
-        
-        // Set up auto-refresh every 30 minutes
-        if (timeBasedRefreshTimer) {
-          clearInterval(timeBasedRefreshTimer);
-        }
-        timeBasedRefreshTimer = setInterval(() => {
-          if (timeBasedHeatmapEnabled) {
-            console.log('⏰ Auto-refreshing time-based heatmap (30 min interval)...');
-            refreshTimeBasedHeatmap();
-          }
-        }, 30 * 60 * 1000); // 30 minutes
-        
-        toggleBtn.classList.add('active');
-        statusText.textContent = 'ON';
-      } else {
-        if (timeBasedHeatmapLayer) {
-          timeBasedHeatmapLayer.setMap(null);
-          timeBasedHeatmapLayer = null;
-        }
-        if (timeBasedRefreshTimer) {
-          clearInterval(timeBasedRefreshTimer);
-          timeBasedRefreshTimer = null;
-        }
-        toggleBtn.classList.remove('active');
-        statusText.textContent = 'OFF';
-      }
-    }
-
-    // Refresh time-based heatmap with current time filter
-    function refreshTimeBasedHeatmap() {
-      if (!allCrimeData || allCrimeData.length === 0) {
-        console.error('No crime data available for time-based heatmap');
-        return;
-      }
-      
-      // Filter crimes by current time
-      const timeFilteredData = filterCrimesByTime(allCrimeData);
-      console.log(`⏰ Filtered ${timeFilteredData.length} crimes from ${allCrimeData.length} total (current time ±30 min)`);
-      
-      if (timeFilteredData.length === 0) {
-        console.warn('⚠️ No crimes found for current time window. Try regular heatmap instead.');
-        alert('No crime data available for the current time window (±30 minutes).\nTry the regular heatmap to see all crime data.');
-        if (timeBasedHeatmapLayer) {
-          timeBasedHeatmapLayer.setMap(null);
-          timeBasedHeatmapLayer = null;
-        }
-        return;
-      }
-      
-      // Create heatmap with filtered data
-      createTimeBasedHeatmap(timeFilteredData);
-    }
-
-    // Create time-based heatmap from filtered crime data
-    function createTimeBasedHeatmap(timeFilteredData) {
-      if (timeBasedHeatmapLayer) {
-        timeBasedHeatmapLayer.setMap(null);
-      }
-
-      if (!map) {
-        console.error('Map not initialized');
-        return;
-      }
-
-      try {
-        // Use the same heatmap creation logic but with time-filtered data
-        createHeatmap(timeFilteredData, true); // Pass true to indicate time-based
-      } catch (error) {
-        console.error('❌ Error creating time-based heatmap:', error);
-        alert('Error creating time-based heatmap. Check console for details.');
-      }
-    }
-
-    // Create heatmap from crime data
-    // Constants for heatmap - moved outside function for zoom handler access
-    const GEOGRAPHIC_RADIUS_METERS = 600; // Fixed 600m geographic radius - increased to create overlapping blended zones
-    const GRID_SIZE = 0.003; // ~300m grid cells (smaller cells for more accurate counting)
-    
-    // Function to convert geographic radius (meters) to pixel radius at current zoom
-    function getPixelRadiusForGeographic(zoomLevel) {
-      // At zoom 0: 1 pixel ≈ 156,543 meters
-      // At zoom Z: 1 pixel = 156,543 / (2^Z) meters
-      const metersPerPixel = 156543.03392 / Math.pow(2, zoomLevel);
-      return GEOGRAPHIC_RADIUS_METERS / metersPerPixel;
-    }
-
-    function createHeatmap(dataToUse = null, isTimeBased = false) {
-      // Use provided data or fall back to allCrimeData
-      const dataSource = dataToUse || allCrimeData;
-      const targetLayer = isTimeBased ? timeBasedHeatmapLayer : heatmapLayer;
-      const layerVar = isTimeBased ? 'timeBasedHeatmapLayer' : 'heatmapLayer';
-      
-      if (targetLayer) {
-        if (isTimeBased) {
-          timeBasedHeatmapLayer.setMap(null);
-        } else {
-          heatmapLayer.setMap(null);
-        }
-      }
-
-      if (!dataSource || dataSource.length === 0) {
-        console.error('No crime data available for heatmap');
-        return;
-      }
-
-      if (!map) {
-        console.error('Map not initialized');
-        return;
-      }
-
-      try {
-        // Convert crime data to heatmap points based on grid cell incident count
-        // Count incidents per grid cell, not per point, to avoid double-counting
-        
-        // First, collect all valid incident coordinates
-        const incidents = [];
-        dataSource.forEach(incident => {
-          if (!incident.latitude || !incident.longitude) return;
-          const lat = parseFloat(incident.latitude);
-          const lon = parseFloat(incident.longitude);
-          if (isNaN(lat) || isNaN(lon)) return;
-          incidents.push({ lat, lon });
-        });
-        
-        // Log the city of incidents if available
-        const citiesInData = [...new Set(dataSource.map(d => d.city || 'unknown'))];
-        console.log(`📍 Calculating density for ${incidents.length} incidents using grid cells... (Cities: ${citiesInData.join(', ')})`);
-        
-        // Count incidents per grid cell
-        const gridCounts = new Map();
-        incidents.forEach(incident => {
-          const gridLat = Math.floor(incident.lat / GRID_SIZE);
-          const gridLon = Math.floor(incident.lon / GRID_SIZE);
-          const gridKey = `${gridLat},${gridLon}`;
-          
-          // Count incidents in this grid cell
-          gridCounts.set(gridKey, (gridCounts.get(gridKey) || 0) + 1);
-        });
-        
-        // Convert grid counts to heatmap points - one point per grid cell
-        const heatPoints = [];
-        let redDensity = 0, orangeRedDensity = 0, yellowDensity = 0, greenishYellowDensity = 0, greenDensity = 0;
-        
-        // Calculate adaptive thresholds based on actual data distribution
-        const counts = Array.from(gridCounts.values());
-        const maxCount = Math.max(...counts, 1);
-        const sortedCounts = [...counts].sort((a, b) => b - a);
-        const percentile95 = sortedCounts[Math.floor(sortedCounts.length * 0.05)] || maxCount;
-        const percentile75 = sortedCounts[Math.floor(sortedCounts.length * 0.25)] || maxCount * 0.5;
-        const percentile50 = sortedCounts[Math.floor(sortedCounts.length * 0.50)] || maxCount * 0.3;
-        const percentile25 = sortedCounts[Math.floor(sortedCounts.length * 0.75)] || maxCount * 0.15;
-        
-        // Use adaptive thresholds: top 5% = red, top 25% = orange-red, top 50% = yellow, etc.
-        // But ensure minimum thresholds for cities with lower density
-        const redThreshold = Math.max(percentile95, 30);      // Top 5% or minimum 30
-        const orangeRedThreshold = Math.max(percentile75, 20); // Top 25% or minimum 20
-        const yellowThreshold = Math.max(percentile50, 12);    // Top 50% or minimum 12
-        const yellowGreenThreshold = Math.max(percentile25, 6); // Top 75% or minimum 6
-        
-        console.log(`📊 Adaptive thresholds: Red>=${redThreshold}, Orange-red>=${orangeRedThreshold}, Yellow>=${yellowThreshold}, Yellow-green>=${yellowGreenThreshold}, Max=${maxCount}`);
-        
-        gridCounts.forEach((count, gridKey) => {
-          const [gridLat, gridLon] = gridKey.split(',').map(Number);
-          
-          // Center point of grid cell
-          const centerLat = (gridLat * GRID_SIZE) + (GRID_SIZE / 2);
-          const centerLon = (gridLon * GRID_SIZE) + (GRID_SIZE / 2);
-          
-          // Determine intensity based on incident count in this cell using adaptive thresholds
-          let intensity = 0;
-          if (count >= redThreshold) {
-            intensity = 1.0; // Red - very high crime density
-            redDensity++;
-          } else if (count >= orangeRedThreshold) {
-            intensity = 0.75; // Orange-red
-            orangeRedDensity++;
-          } else if (count >= yellowThreshold) {
-            intensity = 0.5; // Yellow
-            yellowDensity++;
-          } else if (count >= yellowGreenThreshold) {
-            intensity = 0.3; // Yellow-green
-            greenishYellowDensity++;
-          } else if (count >= 3) {
-            intensity = 0.2; // Light green
-            greenDensity++;
-          } else {
-            intensity = 0.15; // Green (very low density)
-            greenDensity++;
-          }
-          
-          heatPoints.push({
-            location: new google.maps.LatLng(centerLat, centerLon),
-            weight: intensity
-          });
-        });
-
-        console.log(`✅ Created ${heatPoints.length} heatmap points with adaptive density-based weights`);
-        console.log(`   Red (${redThreshold}+): ${redDensity}, Orange-red (${orangeRedThreshold}+): ${orangeRedDensity}, Yellow (${yellowThreshold}+): ${yellowDensity}, Yellow-green (${yellowGreenThreshold}+): ${greenishYellowDensity}, Green (<${yellowGreenThreshold}): ${greenDensity}`);
-        console.log(`🔥 HEATMAP THRESHOLDS (adaptive): Red>=${redThreshold}, Orange-red>=${orangeRedThreshold}, Yellow>=${yellowThreshold}, Yellow-green>=${yellowGreenThreshold}`);
-
-        // Calculate initial pixel radius for fixed geographic radius
-        const currentZoom = map.getZoom();
-        const pixelRadius = getPixelRadiusForGeographic(currentZoom);
-        
-        // Create Google Maps heatmap layer with geographic-based radius (time-based or regular)
-        const newHeatmapLayer = new google.maps.visualization.HeatmapLayer({
-          data: heatPoints,
-          map: map,
-          radius: pixelRadius, // Pixel radius calculated to maintain fixed geographic size
-          opacity: 0.75, // Slightly higher opacity for better blending visibility
-          maxIntensity: 1.0,
-          dissipating: true, // Allow heat to blend and fade between overlapping circles
-          gradient: [
-            'rgba(0, 0, 0, 0)',        // Transparent for no incidents
-            'rgba(76, 175, 80, 0.5)',  // Brighter green for low density (under 5)
-            'rgba(102, 187, 106, 0.55)', // Light green (5-9)
-            'rgba(154, 205, 50, 0.6)', // Yellow-green transition (10-19)
-            'rgba(255, 255, 0, 0.8)',  // Yellow (20-29)
-            'rgba(255, 200, 0, 0.9)',  // Orange-yellow
-            'rgba(255, 140, 0, 1)',    // Orange
-            'rgba(255, 100, 0, 1)',    // Red-orange (30-39)
-            'rgba(255, 69, 0, 1)',     // Red-orange
-            'rgba(255, 0, 0, 1)',      // Red (40+)
-            'rgba(200, 0, 0, 1)',      // Dark red
-            'rgba(178, 34, 34, 1)',    // Very dark red
-            'rgba(139, 0, 0, 1)'       // Darkest red
-          ]
-        });
-        
-        // Assign to appropriate layer variable
-        if (isTimeBased) {
-          timeBasedHeatmapLayer = newHeatmapLayer;
-        } else {
-          heatmapLayer = newHeatmapLayer;
-        }
-        
-        // Update radius when zoom changes to maintain consistent geographic coverage
-        // Remove existing listener if any to prevent duplicates
-        const listenerKey = isTimeBased ? '_timeBasedHeatmapZoomListener' : '_heatmapZoomListener';
-        if (map[listenerKey]) {
-          google.maps.event.removeListener(map[listenerKey]);
-        }
-        map[listenerKey] = google.maps.event.addListener(map, 'zoom_changed', () => {
-          const activeLayer = isTimeBased ? timeBasedHeatmapLayer : heatmapLayer;
-          const isEnabled = isTimeBased ? timeBasedHeatmapEnabled : heatmapEnabled;
-          
-          if (activeLayer && isEnabled) {
-            try {
-              const newZoom = map.getZoom();
-              // Ensure zoom level is valid
-              if (isNaN(newZoom) || newZoom < 0 || newZoom > 20) {
-                console.warn('Invalid zoom level:', newZoom);
-                return;
-              }
-              const newPixelRadius = getPixelRadiusForGeographic(newZoom);
-              // Ensure pixel radius is valid and reasonable
-              if (isNaN(newPixelRadius) || newPixelRadius <= 0 || newPixelRadius > 10000) {
-                console.warn('Invalid pixel radius calculated:', newPixelRadius);
-                return;
-              }
-              activeLayer.set('radius', newPixelRadius);
-            } catch (error) {
-              console.error('Error updating heatmap radius on zoom:', error);
-            }
-          }
-        });
-
-        const heatmapType = isTimeBased ? 'Time-based heatmap' : 'Heatmap';
-        console.log(`🔥 ${heatmapType} created successfully! (${GEOGRAPHIC_RADIUS_METERS}m geographic radius, ${Math.round(pixelRadius)}px at zoom ${currentZoom})`);
-      } catch (error) {
-        console.error('❌ Error creating heatmap:', error);
-        alert('Error creating heatmap. Check console for details.');
-      }
-    }
-
-    // Toggle crime location pins
-    function toggleCrimePins() {
-      crimePinsEnabled = !crimePinsEnabled;
-      const toggleBtn = document.getElementById('pin-crimes-toggle');
-      const statusText = document.getElementById('pin-crimes-status');
-      
-      if (crimePinsEnabled) {
-        // Create pins for all crime locations
-        createCrimePins();
-        toggleBtn.classList.add('active');
-        statusText.textContent = 'ON';
-      } else {
-        // Remove all crime pins
-        removeCrimePins();
-        toggleBtn.classList.remove('active');
-        statusText.textContent = 'OFF';
-      }
-    }
-
-    // Create markers for all crime locations
-    function createCrimePins() {
-      if (!allCrimeData || allCrimeData.length === 0) {
-        console.error('No crime data available for pins');
-        alert('No crime data available. Please:\n1. Make sure you\'re viewing a supported city (SF, LA, NYC)\n2. Toggle heatmap ON first to load data\n3. Then try pins again');
-        return;
-      }
-
-      if (!map) {
-        console.error('Map not initialized');
-        return;
-      }
-
-      // Clear existing pins first
-      removeCrimePins();
-
-      console.log(`📍 Creating pins for ${allCrimeData.length} crime locations...`);
-
-      allCrimeData.forEach((incident, index) => {
-        if (!incident.latitude || !incident.longitude) return;
-        
-        const lat = parseFloat(incident.latitude);
-        const lon = parseFloat(incident.longitude);
-        
-        // Skip if invalid coordinates
-        if (isNaN(lat) || isNaN(lon)) return;
-
-        // Create marker icon - small red pin
-        const markerIcon = {
-          url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`
-            <svg width="12" height="12" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="6" cy="6" r="5" fill="#FF0000" stroke="white" stroke-width="1" opacity="0.8"/>
-            </svg>
-          `),
-          scaledSize: new google.maps.Size(12, 12),
-          anchor: new google.maps.Point(6, 6)
-        };
-
-        // Create marker
-        const marker = new google.maps.Marker({
-          position: { lat: lat, lng: lon },
-          map: map,
-          icon: markerIcon,
-          title: `${incident.incident_category || 'Crime'} - ${new Date(incident.incident_datetime).toLocaleDateString()}`
-        });
-
-        // Create info window with crime details
-        const infoWindow = new google.maps.InfoWindow({
-          content: `
-            <div style="font-size: 12px; padding: 4px;">
-              <b>${incident.incident_category || 'Crime Incident'}</b><br>
-              ${incident.incident_subcategory ? `<small>${incident.incident_subcategory}</small><br>` : ''}
-              ${incident.incident_description ? `<small>${incident.incident_description}</small><br>` : ''}
-              <small style="color: #666;">
-                ${new Date(incident.incident_datetime).toLocaleString()}
-              </small>
-            </div>
-          `
-        });
-
-        // Add click listener to show info window
-        marker.addListener('click', () => {
-          infoWindow.open(map, marker);
-        });
-
-        // Store marker for later removal
-        crimeMarkers.push({ marker, infoWindow });
-      });
-
-      console.log(`✅ Created ${crimeMarkers.length} crime location pins`);
-    }
-
-    // Remove all crime pins
-    function removeCrimePins() {
-      crimeMarkers.forEach(({ marker, infoWindow }) => {
-        marker.setMap(null);
-        infoWindow.close();
-      });
-      crimeMarkers = [];
-      console.log('📍 Removed all crime location pins');
-    }
-
-    // ========== REAL-TIME NEWS FUNCTIONALITY ==========
-
-    // Real-time incidents state
-    let allIncidents = [];
-
-    // Fetch real-time incidents from Currents API
-    async function fetchRealTimeIncidents() {
-      try {
-        const newsRes = await fetch('/api/news-incidents');
-        const newsData = await newsRes.json();
-        
-        // Extract incidents from response
-        allIncidents = newsData.incidents || [];
-        
-        // Store timestamp globally for live updates
-        window.lastNewsCheck = newsData.lastChecked;
-        
-        console.log(`📰 Fetched ${allIncidents.length} crime news incidents from Currents`);
-        console.log(`   Last checked: ${newsData.hoursChecked} hours ago`);
-        console.log(`   Enabled: ${newsData.enabled}`);
-        
-        // Update news status box
-        updateNewsStatus(newsData);
-        
-        // Update UI
-        updateIncidentAlerts();
-        
-      } catch (error) {
-        console.error('Error fetching real-time incidents:', error);
-      }
-    }
-
-    // Update news status display
-    function updateNewsStatus(newsData) {
-      const container = document.getElementById('news-status-container');
-      if (!container) return;
-      
-      const hoursAgo = newsData.hoursChecked;
-      
-      if (allIncidents.length === 0 && newsData.enabled) {
-        // Show "no significant crime news" message
-        container.innerHTML = `
-          <div class="news-status-box">
-            <div class="news-status-title">
-              ✅ No Significant Crime News
-            </div>
-            <div class="news-status-meta">
-              Tracking San Francisco neighborhoods<br>
-              Checked past ${hoursAgo} hours • Updated ${getTimeAgo(newsData.lastChecked)}
-            </div>
-          </div>
-        `;
-      } else if (allIncidents.length > 0) {
-        // Group incidents by neighborhood
-        const byNeighborhood = {};
-        allIncidents.forEach(inc => {
-          const hood = inc.neighborhood || 'San Francisco';
-          byNeighborhood[hood] = (byNeighborhood[hood] || 0) + 1;
-        });
-        
-        const neighborhoodBreakdown = Object.entries(byNeighborhood)
-          .map(([hood, count]) => `${hood} (${count})`)
-          .join(', ');
-        
-        // Build detailed incidents list
-        const incidentsList = allIncidents.map(inc => `
-          <div class="incident-item">
-            <div class="incident-title">${inc.title}</div>
-            <div class="incident-description">${inc.description || 'No details available'}</div>
-            <div class="incident-meta">
-              <span class="incident-source">📍 ${inc.neighborhood} · ${inc.source}</span>
-              <span class="incident-time">${getTimeAgo(inc.timestamp)}</span>
-            </div>
-          </div>
-        `).join('');
-        
-        // Show count of incidents with neighborhood breakdown and detailed list
-        container.innerHTML = `
-          <div class="news-status-box" style="background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%); border-left-color: #ff9800; color: #e65100;">
-            <div class="news-status-title">
-              📰 ${allIncidents.length} Recent Crime Report${allIncidents.length > 1 ? 's' : ''}
-            </div>
-            <div class="news-status-meta" style="color: #ef6c00;">
-              ${neighborhoodBreakdown}<br>
-              From the past ${hoursAgo} hours • Updated ${getTimeAgo(newsData.lastChecked)}
-            </div>
-            <div class="incidents-list">
-              ${incidentsList}
-            </div>
-          </div>
-        `;
-      } else {
-        container.innerHTML = '';
-      }
-    }
-
-    // Update incident alerts on location cards
-    function updateIncidentAlerts() {
-      // Get current family members from Firebase
-      if (currentFamilyData && currentFamilyData.members) {
-        Object.keys(currentFamilyData.members).forEach(memberId => {
-          const memberLocation = userMarkers[memberId];
-          if (memberLocation && memberLocation.locationData) {
-            const locationName = memberLocation.locationData.locationName;
-            if (locationName) {
-              // Extract neighborhood from "Neighborhood, San Francisco" format
-              const neighborhood = locationName.split(',')[0].trim();
-              
-              // Find incidents mentioning this neighborhood
-              const neighborhoodIncidents = allIncidents.filter(incident => {
-                return incident.neighborhood && 
-                       incident.neighborhood.toLowerCase() === neighborhood.toLowerCase();
-              });
-              
-              // Add alert badge if there are incidents
-              if (neighborhoodIncidents.length > 0) {
-                console.log(`🚨 ${neighborhoodIncidents.length} news alerts for ${neighborhood}`);
-              }
-            }
-          }
-        });
-      }
-    }
-
-    // Get human-readable time ago
-    function getTimeAgo(timestamp) {
-      const minutes = Math.floor((Date.now() - timestamp) / 60000);
-      if (minutes < 1) return 'Just now';
-      if (minutes < 60) return `${minutes}m ago`;
-      const hours = Math.floor(minutes / 60);
-      if (hours < 24) return `${hours}h ago`;
-      return `${Math.floor(hours / 24)}d ago`;
-    }
-
-    // Start auto-refresh for real-time incidents
-    function startIncidentRefresh() {
-      // Initial fetch
-      fetchRealTimeIncidents();
-      
-      // Refresh every 2 minutes
-      setInterval(fetchRealTimeIncidents, 120000);
-      
-      // Update timestamps every 10 seconds
-      setInterval(() => {
-        const timeElements = document.querySelectorAll('.news-status-meta');
-        timeElements.forEach(el => {
-          if (window.lastNewsCheck) {
-            const newTimeAgo = getTimeAgo(window.lastNewsCheck);
-            el.innerHTML = el.innerHTML.replace(/Updated .*$/, `Updated ${newTimeAgo}`);
-          }
-        });
-      }, 10000);
-    }
-
-    // ========== CHAT FUNCTIONALITY ==========
-
-    // Chat state
-    let chatOpen = false;
-
-    // Toggle chat window
-    function toggleChat() {
-      chatOpen = !chatOpen;
-      const chatWindow = document.getElementById('chat-window');
-      
-      if (chatOpen) {
-        chatWindow.style.display = 'flex';
-        document.getElementById('chat-input').focus();
-      } else {
-        chatWindow.style.display = 'none';
-      }
-    }
-
-    // Handle chat input keypress
-    function handleChatKeyPress(event) {
-      if (event.key === 'Enter') {
-        const input = document.getElementById('chat-input');
-        const message = input.value.trim();
-        
-        if (message) {
-          sendChatMessage(message);
-          input.value = '';
-        }
-      }
-    }
-
-    // Send message to Claude API
-    async function sendChatMessage(message) {
-      const messagesContainer = document.getElementById('chat-messages');
-      const typingIndicator = document.getElementById('typing-indicator');
-      
-      // Add user message
-      const userMessage = document.createElement('div');
-      userMessage.className = 'message user';
-      userMessage.textContent = message;
-      messagesContainer.appendChild(userMessage);
-      
-      // Show typing indicator
-      typingIndicator.style.display = 'block';
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      
-      try {
-        // Get current user location and family data
-        const userLocation = window.currentUser ? 'San Francisco' : 'San Francisco';
-        const familyLocations = [];
-        
-        if (currentFamilyData && currentFamilyData.members) {
-          Object.keys(currentFamilyData.members).forEach(memberId => {
-            const memberLocation = userMarkers[memberId];
-            if (memberLocation && memberLocation.locationData) {
-              familyLocations.push({
-                name: memberLocation.locationData.name,
-                location: memberLocation.locationData.locationName
-              });
-            }
-          });
-        }
-        
-        // Send to Claude API
-        const response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            message: message,
-            userLocation: userLocation,
-            familyLocations: familyLocations
-          })
-        });
-        
-        const data = await response.json();
-        
-        // Hide typing indicator
-        typingIndicator.style.display = 'none';
-        
-        // Add bot response
-        const botMessage = document.createElement('div');
-        botMessage.className = 'message bot';
-        botMessage.textContent = data.response;
-        messagesContainer.appendChild(botMessage);
-        
-        // Scroll to bottom
-        messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        
-      } catch (error) {
-        console.error('Chat error:', error);
-        
-        // Hide typing indicator
-        typingIndicator.style.display = 'none';
-        
-        // Add error message
-        const errorMessage = document.createElement('div');
-        errorMessage.className = 'message bot';
-        errorMessage.textContent = "Oops! I'm having a brain freeze 🧠❄️ (Try again in a sec)";
-        messagesContainer.appendChild(errorMessage);
-        
-        messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      }
-    }
-
-    // Toggle section collapse/expand
-    function toggleSection(sectionId) {
-      const content = document.getElementById(`${sectionId}-content`);
-      const arrow = document.getElementById(`${sectionId}-arrow`);
-      
-      content.classList.toggle('collapsed');
-      arrow.classList.toggle('collapsed');
-    }
+    // Map functions (loadCrimeDataForHeatmap, toggleHeatmap, filterCrimesByTime, toggleTimeBasedHeatmap, 
+    // refreshTimeBasedHeatmap, createTimeBasedHeatmap, createHeatmap, toggleCrimePins, createCrimePins, 
+    // removeCrimePins, toggleSidebar, toggleSection) are now in /scripts/map.js
 
     // Store map click listener for removal
     let mapClickListener = null;
@@ -2324,29 +1618,41 @@
       try {
         console.log(`🔍 Checking location: ${location.name} at (${location.lat}, ${location.lon})`);
         
-        // Try Elasticsearch first
+        // Always use the /api/crimes-nearby endpoint which gets ALL crimes (not time-filtered)
+        // This ensures we use the same data as the crime heatmap, not time-based filtered data
         const risk = await calculateRiskScoreElasticsearch(location.lat, location.lon);
         const riskLevel = getRiskLevel(risk.score);
         
-        console.log(`⚡ Elasticsearch result: ${risk.score} - ${riskLevel.level}`);
+        console.log(`⚡ Risk calculation result: ${risk.score} score, ${risk.totalIncidents} incidents - ${riskLevel.level}`);
+        console.log(`   Breakdown: ${risk.violentCrimes} violent, ${risk.propertyCrimes} property, ${risk.otherCrimes} other`);
+        
+        // Warn if no crimes found in a supported city
+        if (risk.totalIncidents === 0 && risk.score === 0) {
+          const currentCity = detectCity(location.lat, location.lon);
+          if (currentCity) {
+            console.warn(`⚠️ No crimes found near ${location.name} in ${currentCity}. This might be a safe area.`);
+          } else {
+            console.warn(`⚠️ No crimes found - location may be outside supported cities (SF, LA, NYC)`);
+          }
+        }
         
         addLocationToMap(location, risk, riskLevel);
         
       } catch (error) {
-        console.log('⚠️ Elasticsearch failed, using fallback:', error.message);
+        console.error('❌ Risk calculation failed:', error.message);
         
-        // Fallback to legacy method
-        if (!crimeData) {
-          alert('Crime data still loading. Please wait a moment.');
-          return;
-        }
-
-        const risk = calculateRiskScore(location.lat, location.lon, crimeData);
+        // Fallback: Use /api/crimes-nearby with a larger radius as last resort
+        try {
+          console.log('🔄 Trying fallback with larger radius...');
+          const risk = await calculateRiskScoreElasticsearch(location.lat, location.lon, 1.0);
         const riskLevel = getRiskLevel(risk.score);
         
-        console.log(`🐌 JavaScript result: ${risk.score} - ${riskLevel.level}`);
-        
+          console.log(`🔄 Fallback result: ${risk.score} score, ${risk.totalIncidents} incidents - ${riskLevel.level}`);
         addLocationToMap(location, risk, riskLevel);
+        } catch (fallbackError) {
+          console.error('❌ All methods failed:', fallbackError);
+          showToast('Failed to calculate risk score. Please ensure crime data is loaded.', 'error');
+        }
       }
     }
 
@@ -2420,8 +1726,10 @@
       updateLocationCount();
       
       // Expand locations section if collapsed
-      document.getElementById('locations-content').classList.remove('collapsed');
-      document.getElementById('locations-arrow').classList.remove('collapsed');
+      const locationsContent = document.getElementById('locations-content');
+      locationsContent.classList.remove('max-h-0', 'opacity-0', 'overflow-hidden');
+      const locationsArrow = document.getElementById('locations-arrow');
+      if (locationsArrow) locationsArrow.classList.remove('rotate-180');
     }
 
     // Remove a checked location
@@ -2440,7 +1748,7 @@
       updateLocationCount();
     }
 
-    // Render location cards in sidebar
+    // Render location cards in sidebar (pill-style with Tailwind)
     function renderLocations() {
       const container = document.getElementById('locations-list');
       const emptyState = document.getElementById('empty-locations');
@@ -2453,26 +1761,58 @@
       
       emptyState.style.display = 'none';
       
-      container.innerHTML = checkedLocations.map(loc => `
-        <div class="location-card" onclick="centerMapOnLocation(${loc.id})" style="cursor: pointer;">
-          <div class="location-card-header">
-            <div class="location-name">
-              📍 <span class="location-name-text" onclick="event.stopPropagation(); editLocationName(${loc.id})" id="loc-name-${loc.id}">${loc.name}</span>
+      container.innerHTML = checkedLocations.map(loc => {
+        // Determine risk dot color
+        const riskLevel = loc.riskLevel.level || 'MINIMAL';
+        let dotColor = 'bg-gray-400';
+        let textColor = 'text-gray-600';
+        
+        if (riskLevel.includes('EXTREME') || riskLevel.includes('VERY HIGH')) {
+          dotColor = 'bg-danger danger-dot';
+          textColor = 'text-danger';
+        } else if (riskLevel.includes('HIGH')) {
+          dotColor = 'bg-warning';
+          textColor = 'text-warning';
+        } else if (riskLevel.includes('MODERATE')) {
+          dotColor = 'bg-warning';
+          textColor = 'text-warning';
+        } else if (riskLevel.includes('LOW')) {
+          dotColor = 'bg-safe';
+          textColor = 'text-safe';
+        } else {
+          dotColor = 'bg-safe';
+          textColor = 'text-safe';
+        }
+        
+        return `
+        <div 
+          onclick="centerMapOnLocation(${loc.id})" 
+          class="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg hover:border-primary hover:shadow-sm transition-all cursor-pointer group animate-fade-in"
+        >
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <div class="${dotColor} w-2 h-2 rounded-full flex-shrink-0"></div>
+            <span 
+              class="font-medium text-sm text-gray-900 truncate flex-1"
+              onclick="event.stopPropagation(); editLocationName(${loc.id})"
+              id="loc-name-${loc.id}"
+            >${loc.name}</span>
+            <span class="text-xs ${textColor} font-medium">${riskLevel}</span>
             </div>
-            <button class="remove-btn" onclick="event.stopPropagation(); removeLocation(${loc.id})">Remove</button>
+          <button 
+            onclick="event.stopPropagation(); removeLocation(${loc.id})"
+            class="ml-2 opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-50 rounded transition-all"
+            title="Remove"
+          >
+            <i data-lucide="x" class="w-4 h-4 text-gray-400 hover:text-danger"></i>
+          </button>
           </div>
-          <div class="location-risk" style="position: relative;">
-            Danger Level: ${loc.riskLevel.level} ${loc.riskLevel.emoji}
-            <button class="explain-btn" onclick="event.stopPropagation(); toggleDangerExplanation('${loc.id}', '${loc.name}', '${loc.riskLevel.level}', ${loc.lat}, ${loc.lon})" style="background: none; border: none; color: #666; cursor: pointer; margin-left: 5px; font-size: 12px;">ℹ️</button>
-            <div class="danger-explanation" id="explanation-${loc.id}">
-              <div class="loading">Loading explanation...</div>
-            </div>
-          </div>
-          <div class="location-details">
-            ${loc.risk.level}
-          </div>
-        </div>
-      `).join('');
+      `;
+      }).join('');
+      
+      // Initialize icons
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
     }
 
     // Edit location name (inline)
@@ -2531,7 +1871,7 @@
       document.getElementById('locations-count').textContent = `(${checkedLocations.length})`;
     }
 
-    // Center map on a checked location
+    // Center map on a checked location (without showing risk info)
     function centerMapOnLocation(id) {
       const location = checkedLocations.find(loc => loc.id === id);
       if (!location || !map) return;
@@ -2539,14 +1879,10 @@
       map.setCenter({ lat: location.lat, lng: location.lon });
       map.setZoom(14);
       
-      // Also open the info window if marker exists
-      const mapItem = locationCircles.find(item => item.id === id);
-      if (mapItem && mapItem.marker && mapItem.infoWindow) {
-        mapItem.infoWindow.open(map, mapItem.marker);
-      }
+      // Note: We intentionally do NOT open the info window here
     }
 
-    // Center map on a family member
+    // Center map on a family member (without showing risk info)
     function centerMapOnFamilyMember(userId) {
       if (!map || !userMarkers[userId]) return;
       
@@ -2557,10 +1893,7 @@
       map.setCenter(position);
       map.setZoom(14);
       
-      // Also open the info window if it exists
-      if (userMarkers[userId].infoWindow) {
-        userMarkers[userId].infoWindow.open(map, marker);
-      }
+      // Note: We intentionally do NOT open the info window here
     }
 
     // Search location by address
@@ -2618,11 +1951,25 @@
 
     // Logout function
     function handleLogout() {
-      if (confirm('Are you sure you want to logout?')) {
+      const bypassAuth = sessionStorage.getItem('bypassAuth') === 'true' || new URLSearchParams(window.location.search).get('bypass') === 'true';
+      
+      if (bypassAuth) {
+        // In demo mode, just clear session
+        if (confirm('Are you sure you want to sign out?')) {
+          sessionStorage.removeItem('bypassAuth');
+          window.location.href = '/auth.html';
+        }
+      } else {
+        // Normal Firebase logout
+        if (confirm('Are you sure you want to sign out?')) {
         window.firebaseSignOut(window.firebaseAuth).then(() => {
           console.log('✅ Logged out');
           window.location.href = '/auth.html';
+          }).catch((error) => {
+            console.error('Logout error:', error);
+            alert('Error signing out. Please try again.');
         });
+        }
       }
     }
 
@@ -2692,7 +2039,6 @@
       }
     }
 
-    // Copy family code
     function copyFamilyCode() {
       const code = document.getElementById('modal-family-code').textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -2824,7 +2170,7 @@
           (error) => {
             console.error('❌ Geolocation error:', error);
             if (error.code === error.PERMISSION_DENIED) {
-              alert('Please enable location access to use FamilyCircle');
+              alert('Please enable location access to use SafeStep');
             }
           },
           {
@@ -2845,7 +2191,7 @@
     }
 
     // Initialize app with Firebase real-time tracking
-    async function initializeApp() {
+    window.initializeApp = async function initializeApp() {
       try {
         // Check if bypass mode is enabled
         const bypassAuth = sessionStorage.getItem('bypassAuth') === 'true' || new URLSearchParams(window.location.search).get('bypass') === 'true';
@@ -2855,12 +2201,10 @@
           
           const user = window.currentUser;
           
-          // Show user info in sidebar with demo indicator
-          document.getElementById('user-name').textContent = (user.displayName || 'Demo User') + ' (Demo)';
-          document.getElementById('user-email').textContent = user.email;
-          document.getElementById('family-code-display').textContent = 'DEMO-MODE';
-          document.getElementById('family-code-display').style.cursor = 'default';
-          document.getElementById('user-info').style.display = 'block';
+          // Initialize icons
+          if (typeof lucide !== 'undefined') {
+            lucide.createIcons();
+          }
           
           // Hide loading, show members container
           document.getElementById('loading').style.display = 'none';
@@ -2869,11 +2213,54 @@
           // Load crime data for heatmap
           loadCrimeDataForHeatmap();
           
-          // Start news API refresh
-          startIncidentRefresh();
-          
           // Start location tracking (will work locally but won't sync to Firebase)
           startLocationTracking();
+          
+          // Add hardcoded family member: Will Tjandra in Skid Row, Los Angeles
+          // Skid Row coordinates: 34.0444° N, 118.2404° W
+          const willTjandraLocation = {
+            lat: 34.0444,
+            lon: -118.2404,
+            timestamp: Date.now(),
+            name: 'Will Tjandra',
+            locationName: 'Skid Row, Los Angeles',
+            riskScore: 0, // Will be calculated
+            riskLevel: 'CALCULATING',
+            riskColor: '#999',
+            totalIncidents: 0,
+            violentCrimes: 0,
+            propertyCrimes: 0
+          };
+          
+          // Calculate risk score for Will's location
+          calculateRiskScoreElasticsearch(willTjandraLocation.lat, willTjandraLocation.lon)
+            .then(risk => {
+              const riskLevel = getRiskLevel(risk.score);
+              willTjandraLocation.riskScore = risk.score;
+              willTjandraLocation.riskLevel = riskLevel.level;
+              willTjandraLocation.riskColor = riskLevel.color;
+              willTjandraLocation.totalIncidents = risk.totalIncidents;
+              willTjandraLocation.violentCrimes = risk.violentCrimes;
+              willTjandraLocation.propertyCrimes = risk.propertyCrimes;
+              
+              // Add Will to the map and sidebar
+              const willUserId = 'will-tjandra-demo';
+              const locations = { [willUserId]: willTjandraLocation };
+              updateAllUserMarkers(locations);
+              
+              console.log('✅ Added demo family member: Will Tjandra at Skid Row, LA');
+            })
+            .catch(error => {
+              console.error('Error calculating risk for Will Tjandra:', error);
+              // Still add with default values
+              willTjandraLocation.riskScore = 25;
+              willTjandraLocation.riskLevel = 'HIGH';
+              willTjandraLocation.riskColor = '#FF4500';
+              
+              const willUserId = 'will-tjandra-demo';
+              const locations = { [willUserId]: willTjandraLocation };
+              updateAllUserMarkers(locations);
+            });
           
           console.log('✅ App initialized in DEMO MODE');
           return;
@@ -2907,13 +2294,10 @@
 
         console.log('✅ Family loaded:', currentFamilyData.code);
         
-        // Show user info in sidebar
-        document.getElementById('user-name').textContent = user.displayName || 'User';
-        document.getElementById('user-email').textContent = user.email;
-        document.getElementById('family-code-display').textContent = currentFamilyData.code;
-        document.getElementById('family-code-display').onclick = copyCodeFromSidebar;
-        document.getElementById('family-code-display').style.cursor = 'pointer';
-        document.getElementById('user-info').style.display = 'block';
+        // Initialize icons
+        if (typeof lucide !== 'undefined') {
+          lucide.createIcons();
+        }
         
         // Hide loading, show members container
         document.getElementById('loading').style.display = 'none';
@@ -2924,9 +2308,6 @@
 
         // Load crime data for heatmap
         loadCrimeDataForHeatmap();
-
-        // Start news API refresh
-        startIncidentRefresh();
 
         // Listen ONLY to family members' locations (privacy filter!)
         const familyMemberIds = Object.keys(currentFamilyData.members);
@@ -3082,29 +2463,66 @@
       card.style.background = `linear-gradient(135deg, ${riskColor} 0%, ${lighterColor} 100%)`;
       card.style.boxShadow = `0 4px 12px ${riskColor}66`;
 
-      // Update card content with location name
+      // Apply demo-user class if this is a demo user
+      if (isCurrentUser && (window.currentUser?.email?.includes('demo') || window.currentUser?.displayName?.includes('Demo'))) {
+        card.classList.add('demo-user');
+        card.style.background = '#3b82f6';
+        card.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
+      }
+
+      // Determine risk dot color
+      const riskLevel = location.riskLevel || 'LOW';
+      let dotColor = 'bg-safe';
+      let textColor = 'text-safe';
+      
+      if (riskLevel.includes('EXTREME') || riskLevel.includes('VERY HIGH')) {
+        dotColor = 'bg-danger danger-dot';
+        textColor = 'text-danger';
+      } else if (riskLevel.includes('HIGH')) {
+        dotColor = 'bg-warning';
+        textColor = 'text-warning';
+      } else if (riskLevel.includes('MODERATE')) {
+        dotColor = 'bg-warning';
+        textColor = 'text-warning';
+      }
+      
+      // Update card content with location name (compact Tailwind design)
       const displayLocation = location.locationName || `Lat: ${location.lat.toFixed(4)}, Lon: ${location.lon.toFixed(4)}`;
       const safeDisplayLocation = displayLocation.replace(/"/g, '&quot;');
       
+      const isDemoUser = isCurrentUser && (window.currentUser?.email?.includes('demo') || window.currentUser?.displayName?.includes('Demo'));
+      
+      if (isDemoUser) {
+        card.className = 'p-4 bg-primary border border-primary rounded-lg hover:border-primary hover:shadow-sm transition-all cursor-pointer animate-fade-in';
+      } else {
+        card.className = 'p-4 bg-white border border-gray-200 rounded-lg hover:border-primary hover:shadow-sm transition-all cursor-pointer animate-fade-in';
+      }
+      
       card.innerHTML = `
-        <div class="member-name">
-          ${location.avatar ? `<img src="${location.avatar}" alt="Avatar" class="member-avatar">` : '👤'} ${location.name}${isCurrentUser ? ' (You)' : ''}
+        <div class="flex items-start gap-3">
+          <div class="w-12 h-12 rounded-full ${isDemoUser ? 'bg-white/20' : (isCurrentUser ? 'bg-primary/10' : 'bg-gray-100')} flex items-center justify-center flex-shrink-0">
+            ${location.avatar ? `<img src="${location.avatar}" alt="Avatar" class="w-full h-full rounded-full object-cover">` : `<i data-lucide="user" class="w-6 h-6 ${isDemoUser ? 'text-white' : 'text-gray-600'}"></i>`}
         </div>
-        <div class="member-location">
-          <span class="location-icon">📍</span>
-          <span>${displayLocation}</span>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-base ${isDemoUser ? 'text-white' : 'text-gray-900'} mb-1">${location.name}${isCurrentUser ? ' (You)' : ''}</div>
+            <div class="text-sm ${isDemoUser ? 'text-white' : 'text-gray-600'} flex items-center gap-1.5 mb-2">
+              <i data-lucide="map-pin" class="w-4 h-4 ${isDemoUser ? 'text-white' : 'text-gray-400'}"></i>
+              <span class="break-words">${displayLocation}</span>
         </div>
-        <div class="risk-score">
-          <div class="risk-level" id="risk-level-${userId}">
-            Danger Level: ${location.riskLevel || 'Calculating...'}
-            ${location.riskLevel && ['EXTREME', 'VERY HIGH', 'HIGH', 'MODERATE'].some(level => location.riskLevel.includes(level)) ? 
-              `<button class="danger-info-btn" onclick="event.stopPropagation(); toggleDangerInfo('${userId}', '${displayLocation}', '${location.riskLevel}', ${location.lat}, ${location.lon})" title="Show explanation">ℹ️</button>` 
-              : ''}
+            <div class="flex items-center gap-2">
+              <div class="${dotColor} w-2.5 h-2.5 rounded-full"></div>
+              <span class="text-sm ${isDemoUser ? 'text-white' : textColor} font-medium">${riskLevel}</span>
+            </div>
           </div>
         </div>
       `;
       
-      // Add click handler to center map on this family member
+      // Initialize icons
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+      
+      // Add click handler to center map on this family member (without showing risk info)
       card.style.cursor = 'pointer';
       card.onclick = function() {
         centerMapOnFamilyMember(userId);
@@ -3128,45 +2546,25 @@
         .toString(16).slice(1);
     }
 
-    // Toggle danger explanation dropdown
-    async function toggleDangerInfo(userId, location, dangerLevel, lat, lon) {
-      let explanationDiv = document.getElementById(`danger-explanation-${userId}`);
-      
-      // If div doesn't exist, create it
-      if (!explanationDiv) {
-        const riskScoreDiv = document.getElementById(`risk-level-${userId}`).parentElement;
-        explanationDiv = document.createElement('div');
-        explanationDiv.id = `danger-explanation-${userId}`;
-        explanationDiv.className = 'danger-explanation';
-        riskScoreDiv.appendChild(explanationDiv);
-      }
-      
-      // Toggle display
-      if (explanationDiv.classList.contains('show')) {
-        explanationDiv.classList.remove('show');
-        return;
-      }
-      
-      // Show loading state
-      explanationDiv.innerHTML = 'Loading explanation...';
-      explanationDiv.classList.add('show');
-      
-      try {
-        const response = await fetch('/api/explain-danger', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ location, dangerLevel, lat, lon })
-        });
-        
-        const data = await response.json();
-        explanationDiv.innerHTML = data.explanation || 'Unable to load explanation.';
-      } catch (error) {
-        console.error('Error fetching danger explanation:', error);
-        explanationDiv.innerHTML = 'Error loading explanation. Please try again.';
-      }
-    }
 
     // App initialization is triggered by Firebase auth state change (see Firebase SDK script above)
+    
+    // Fallback: If no auth after 3 seconds, enable demo mode
+    setTimeout(() => {
+      if (!window.currentUser && !sessionStorage.getItem('bypassAuth')) {
+        console.log('⚠️ No auth detected, enabling demo mode...');
+        sessionStorage.setItem('bypassAuth', 'true');
+        window.currentUser = {
+          uid: 'demo-user-' + Date.now(),
+          email: 'demo@example.com',
+          displayName: 'Demo User',
+          photoURL: null
+        };
+        if (window.initializeApp) {
+          window.initializeApp();
+        }
+      }
+    }, 3000);
   </script>
 </body>
 </html>

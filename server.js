@@ -2,27 +2,11 @@ const express = require('express');
 const path = require('path');
 const https = require('https');
 const fs = require('fs');
-const axios = require('axios');
-const Anthropic = require('@anthropic-ai/sdk');
 const querystring = require('querystring');
 require('dotenv').config();
 
 const app = express();
 const PORT = 3000;
-
-// Currents API Configuration
-const CURRENTS_API_KEY = process.env.CURRENTS_API_KEY || '';
-
-// Claude API Configuration
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
-const anthropic = new Anthropic({
-  apiKey: ANTHROPIC_API_KEY,
-});
-
-// Cache for real-time news incidents
-let newsIncidentsCache = null;
-let newsTimestamp = null;
-const NEWS_CACHE_DURATION = 1000 * 60 * 2; // 2 minutes
 
 // Cache for crime data (multi-city)
 let crimeDataCache = {}; // Object with city keys: { 'sf': [...], 'nyc': [...] }
@@ -451,8 +435,27 @@ app.get('/api/crime-data', async (req, res) => {
     let dataToReturn = [];
     
     for (const cityKey of citiesToLoad) {
-      if (!crimeDataCache[cityKey] || crimeDataCache[cityKey].length === 0) {
-        // Load if not cached
+      // Check if we need to reload: no data in memory OR cache expired
+      let needsReload = !crimeDataCache[cityKey] || crimeDataCache[cityKey].length === 0;
+      
+      // If data exists in memory, check if cache file on disk has expired
+      if (!needsReload) {
+        const cityCacheFile = getCityCacheFile(cityKey);
+        if (fs.existsSync(cityCacheFile)) {
+          const cacheStats = fs.statSync(cityCacheFile);
+          const cacheAge = Date.now() - cacheStats.mtimeMs;
+          if (cacheAge >= CACHE_DURATION) {
+            console.log(`⏰ ${CITY_CONFIGS[cityKey].name} cache expired (${Math.round(cacheAge / 1000 / 60 / 60)} hours old), refreshing...`);
+            needsReload = true;
+          }
+        } else {
+          // No cache file, need to fetch
+          needsReload = true;
+        }
+      }
+      
+      if (needsReload) {
+        // Load if not cached or cache expired
         await loadCrimeData([cityKey]);
       }
       
@@ -526,8 +529,25 @@ app.get('/api/crimes-nearby', async (req, res) => {
     for (const [cityKey, config] of Object.entries(CITY_CONFIGS)) {
       if (latitude >= config.bounds.south && latitude <= config.bounds.north &&
           longitude >= config.bounds.west && longitude <= config.bounds.east) {
-        // Load city data if not cached
-        if (!crimeDataCache[cityKey] || crimeDataCache[cityKey].length === 0) {
+        // Check if we need to reload: no data in memory OR cache expired
+        let needsReload = !crimeDataCache[cityKey] || crimeDataCache[cityKey].length === 0;
+        
+        // If data exists in memory, check if cache file on disk has expired
+        if (!needsReload) {
+          const cityCacheFile = getCityCacheFile(cityKey);
+          if (fs.existsSync(cityCacheFile)) {
+            const cacheStats = fs.statSync(cityCacheFile);
+            const cacheAge = Date.now() - cacheStats.mtimeMs;
+            if (cacheAge >= CACHE_DURATION) {
+              console.log(`⏰ ${config.name} cache expired (${Math.round(cacheAge / 1000 / 60 / 60)} hours old), refreshing...`);
+              needsReload = true;
+            }
+          } else {
+            needsReload = true;
+          }
+        }
+        
+        if (needsReload) {
           await loadCrimeData([cityKey]);
         }
         dataToSearch = crimeDataCache[cityKey] || [];
@@ -572,287 +592,13 @@ app.get('/api/crimes-nearby', async (req, res) => {
   }
 });
 
-// Real-time news incidents endpoint
-app.get('/api/news-incidents', async (req, res) => {
-  try {
-    // Return cached data if available and fresh
-    if (newsIncidentsCache && newsTimestamp && (Date.now() - newsTimestamp < NEWS_CACHE_DURATION)) {
-      console.log('📦 Returning cached news incidents');
-      return res.json(newsIncidentsCache);
-    }
-
-    if (!CURRENTS_API_KEY) {
-      console.log('⚠️  Currents API key not configured, returning empty response');
-      return res.json({
-        incidents: [],
-        lastChecked: Date.now(),
-        hoursChecked: 24,
-        enabled: false
-      });
-    }
-
-    console.log('📰 Fetching real-time crime news from Currents API...');
-    
-    // Simplified query for better API response
-    const response = await axios.get('https://api.currentsapi.services/v1/search', {
-      params: {
-        keywords: 'San Francisco crime',
-        language: 'en',
-        apiKey: CURRENTS_API_KEY
-      },
-      timeout: 30000
-    });
-
-    const articles = response.data.news || [];
-    
-    // Parse articles into incidents
-    const incidents = articles.slice(0, 10).map((article, index) => {
-      const text = `${article.title} ${article.description}`.toLowerCase();
-      let neighborhood = 'San Francisco';
-      
-      // Check for neighborhood mentions
-      const neighborhoods = ['tenderloin', 'fisherman\'s wharf', 'presidio heights', 'mission', 'castro', 'haight', 'richmond', 'sunset'];
-      for (const hood of neighborhoods) {
-        if (text.includes(hood)) {
-          neighborhood = hood.charAt(0).toUpperCase() + hood.slice(1);
-          break;
-        }
-      }
-      
-      return {
-        id: `news-${index}`,
-        type: 'news',
-        title: article.title,
-        description: article.description,
-        source: article.author || 'Currents',
-        url: article.url,
-        publishedAt: article.published,
-        timestamp: new Date(article.published).getTime(),
-        neighborhood: neighborhood
-      };
-    });
-
-    console.log(`✅ Fetched ${incidents.length} news incidents from Currents`);
-    
-    const result = {
-      incidents: incidents,
-      lastChecked: Date.now(),
-      hoursChecked: 24,
-      enabled: true
-    };
-    
-    newsIncidentsCache = result;
-    newsTimestamp = Date.now();
-    
-    res.json(result);
-  } catch (error) {
-    console.error('Error fetching news incidents:', error.message);
-    res.json({
-      incidents: [],
-      lastChecked: Date.now(),
-      hoursChecked: 24,
-      enabled: true,
-      error: error.message
-    });
-  }
-});
-
-// Claude Chat API endpoint
-app.post('/api/chat', async (req, res) => {
-  try {
-    const { message, userLocation, familyLocations } = req.body;
-
-    if (!ANTHROPIC_API_KEY) {
-      return res.json({ 
-        response: "Sorry, I'm taking a coffee break right now ☕ (API not configured)" 
-      });
-    }
-
-    // Build context from your data
-    const context = {
-      userLocation: userLocation || "San Francisco",
-      familyLocations: familyLocations || [],
-      currentTime: new Date().toLocaleTimeString(),
-      crimeDataAvailable: crimeDataCache ? crimeDataCache.length : 0,
-      recentNews: newsIncidentsCache ? newsIncidentsCache.incidents.length : 0
-    };
-
-    // Witty system prompt for concise, humorous responses
-    const systemPrompt = `You're a professional San Francisco safety advisor who gives ONE-SENTENCE responses with subtle humor (2% more than normal). 
-    You have access to ${context.crimeDataAvailable} crime incidents and ${context.recentNews} recent news items.
-    Be helpful, informative, and slightly more engaging than typical safety advice. Examples:
-    - "Union Square is generally safe during the day, but exercise extra caution after dark"
-    - "The Tenderloin has higher crime rates, especially at night - consider alternative routes"
-    - "Your family appears to be in relatively safe areas based on recent data"`;
-
-    const response = await anthropic.messages.create({
-      model: "claude-3-haiku-20240307", // Fastest, cheapest model
-      max_tokens: 100, // Keep responses short
-      system: systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: `Context: ${JSON.stringify(context)}\n\nUser question: ${message}`
-        }
-      ]
-    });
-
-    res.json({ 
-      response: response.content[0].text,
-      timestamp: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error('Claude API error:', error.message);
-    res.json({ 
-      response: "Oops, I'm having a brain freeze 🧠❄️ (API error - try again in a sec)",
-      error: error.message 
-    });
-  }
-});
-
-// Helper function to get nearby crimes
-function getNearbyCrimes(lat, lon, radiusMiles) {
-  // Find which city this location belongs to
-  let dataToSearch = [];
-  for (const [cityKey, config] of Object.entries(CITY_CONFIGS)) {
-    if (lat >= config.bounds.south && lat <= config.bounds.north &&
-        lon >= config.bounds.west && lon <= config.bounds.east) {
-      dataToSearch = crimeDataCache[cityKey] || [];
-      break;
-    }
-  }
-  
-  // If no city matched, search all cities
-  if (dataToSearch.length === 0) {
-    dataToSearch = Object.values(crimeDataCache).flat();
-  }
-  
-  if (dataToSearch.length === 0) return [];
-  
-  return dataToSearch.filter(incident => {
-    if (!incident.latitude || !incident.longitude) return false;
-    const distance = getDistance(lat, lon, parseFloat(incident.latitude), parseFloat(incident.longitude));
-    return distance <= radiusMiles;
-  });
-}
-
-// Helper function to analyze crime patterns
-function analyzeCrimePatterns(crimes) {
-  if (!crimes || crimes.length === 0) {
-    return { totalCrimes: 0, crimeTypes: {}, recentCrimes: 0 };
-  }
-  
-  const crimeTypes = {};
-  let recentCrimes = 0;
-  const now = Date.now();
-  const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
-  
-  crimes.forEach(crime => {
-    const category = crime.incident_category || 'Other';
-    crimeTypes[category] = (crimeTypes[category] || 0) + 1;
-    
-    const crimeDate = new Date(crime.incident_datetime).getTime();
-    if (crimeDate > sevenDaysAgo) {
-      recentCrimes++;
-    }
-  });
-  
-  return {
-    totalCrimes: crimes.length,
-    crimeTypes: crimeTypes,
-    recentCrimes: recentCrimes,
-    topCrimeType: Object.keys(crimeTypes).reduce((a, b) => crimeTypes[a] > crimeTypes[b] ? a : b, 'Other')
-  };
-}
-
-// Helper function to get relevant news
-function getRelevantNews(location) {
-  if (!newsIncidentsCache || !newsIncidentsCache.incidents) return [];
-  
-  const locationLower = location.toLowerCase();
-  return newsIncidentsCache.incidents.filter(incident => {
-    const title = (incident.title || '').toLowerCase();
-    const description = (incident.description || '').toLowerCase();
-    return title.includes(locationLower) || description.includes(locationLower);
-  });
-}
-
-// Danger level explanation endpoint
-app.post('/api/explain-danger', async (req, res) => {
-  try {
-    const { location, dangerLevel, lat, lon } = req.body;
-
-    if (!ANTHROPIC_API_KEY) {
-      return res.json({ 
-        explanation: "Unable to generate explanation at this time (API not configured)" 
-      });
-    }
-
-    // Get nearby crimes within 0.5 mile radius
-    const nearbyCrimes = getNearbyCrimes(lat, lon, 0.5);
-    
-    // Analyze crime patterns
-    const crimeAnalysis = analyzeCrimePatterns(nearbyCrimes);
-    
-    // Get relevant news incidents
-    const relevantNews = getRelevantNews(location);
-    
-    // Build context for Claude
-    const context = {
-      location: location,
-      dangerLevel: dangerLevel,
-      crimeStats: crimeAnalysis,
-      recentNews: relevantNews,
-      currentTime: new Date().toLocaleTimeString(),
-      totalCrimes: nearbyCrimes.length
-    };
-
-    const systemPrompt = `You are a professional safety advisor. Explain why this location has this danger level in 3-4 concise sentences. 
-    Focus on: (1) Specific crime trends/patterns in the area (2) Notable crime types and frequency (3) Recent incident activity 
-    (4) Contextual risk factors. Be factual and direct.`;
-
-    const response = await anthropic.messages.create({
-      model: "claude-3-haiku-20240307",
-      max_tokens: 150,
-      system: systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: `Location: ${location}\nDanger Level: ${dangerLevel}\nData: ${JSON.stringify(context)}`
-        }
-      ]
-    });
-
-    res.json({ 
-      explanation: response.content[0].text,
-      timestamp: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error('Danger explanation error:', error.message);
-    res.json({ 
-      explanation: "Unable to generate explanation at this time. Please try again later.",
-      error: error.message 
-    });
-  }
-});
 
 app.listen(PORT, async () => {
-  console.log(`🚀 FamilyCircle running on http://localhost:${PORT}`);
+  console.log(`🚀 SafeStep running on http://localhost:${PORT}`);
   console.log(`📱 Login at: http://localhost:${PORT}/auth.html`);
   console.log(`🗺️  Main app: http://localhost:${PORT}/index.html`);
   console.log(`📊 Crime data endpoint: /api/crime-data`);
-  console.log(`📰 News incidents endpoint: /api/news-incidents`);
-  console.log(`⚠️ Danger explanation endpoint: /api/explain-danger`);
-  console.log(`🤖 Chat endpoint: /api/chat`);
   console.log('\n✨ Firebase authentication and real-time tracking enabled!');
-  console.log(`\n⚙️  Configuration:`);
-  console.log(`   - Currents API: ${CURRENTS_API_KEY ? '✅ Configured' : '❌ Not configured'}`);
-  console.log(`   - Claude API: ${ANTHROPIC_API_KEY ? '✅ Configured' : '❌ Not configured'}`);
-  if (!CURRENTS_API_KEY || !ANTHROPIC_API_KEY) {
-    console.log(`\n⚠️  To enable all features, check your .env file`);
-  }
   console.log('');
   
   // Load crime data on startup (all cities)

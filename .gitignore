@@ -2,11 +2,12 @@
 node_modules/
 
 # Cache files
-crime-data-cache.json
 data/*/cache.json
+*.cache.json
 
 # Environment variables
 .env
+.env.local
 
 # Logs
 *.log
@@ -19,10 +20,12 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+*.swp
+*.swo
 
 # Firebase credentials
 serviceAccountKey.json
 
-data/
-# City-specific cache files
-data/*/cache.json
+# Temporary files
+*.tmp
+*.temp
